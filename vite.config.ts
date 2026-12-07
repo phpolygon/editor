@@ -20,6 +20,12 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+    server: {
+        cors: {
+            // The php-vio desktop driver loads the page from app://localhost; the rest is Vite's default.
+            origin: [/^https?:\/\/(?:(?:[^:]+\.)?localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/, 'app://localhost'],
+        },
+    },
     resolve: {
         alias: {
             '@': resolve(__dirname, 'resources/js'),
