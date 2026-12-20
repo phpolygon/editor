@@ -34,8 +34,16 @@ New components by category:
 
 ### 1. Saving can destroy or break a scene (verified) — S to M, engine first
 
-**Do not save a real project's scene that uses `RouteFollower`, `SignalTrack` or `TransportRun` from this editor
-until this is fixed.** Such a scene can now be opened, and saving rewrites it broken. Not fixed on this branch.
+**Status: the editor side is fixed on this branch; the scene path needs the next engine release.** The findings
+below describe the state before the fix.
+
+- The editor now runs every generated PHP scene before writing it (`SceneRoundTripCheck`). With engine 0.178.0 a
+  scene with `RouteFollower`, `SignalTrack` or `TransportRun` is **not saved** (error, file and document unchanged).
+- The prefab class generator is fixed and needs no engine release.
+- The engine fix is on `fix/scene-codegen-roundtrip` in the engine repository (not released). With it, the same
+  scenes save completely; the editor needs no change.
+- Also found and fixed: a prefab instance without a stored position was saved as a scene that does not load
+  (missing `use` of `Vec3`), and tags and persistence of child entities were dropped.
 
 - `RouteFollower.points` and `SignalTrack.points`: the generated scene and prefab class pass the stored flat floats
   to a constructor that expects `list<Vec3>`. The file loads with PHP warnings and every point is lost. The save

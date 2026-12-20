@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace PHPolygon\Editor\Scene;
 
 use BackedEnum;
+use PHPolygon\ECS\Attribute\Property;
 use PHPolygon\Scene\Prefab;
 use ReflectionClass;
 use ReflectionEnum;
 use ReflectionNamedType;
 use ReflectionProperty;
+use ReflectionType;
 use RuntimeException;
+use UnitEnum;
 
 /**
  * Turns an authored entity subtree into a PHP prefab class.
@@ -27,7 +30,8 @@ use RuntimeException;
  * would be a per-instance value too, so it is dropped along with it.
  *
  * Values that a component's constructor cannot carry — a component that
- * declares its state as public `#[Property]` fields — are assigned after
+ * declares its state as public `#[Property]` fields, or a parameter that takes
+ * another shape than the property — are assigned after
  * construction. Without that an edited mesh graph or a sculpted heightmap would
  * come back empty, exactly the failure {@see DroppedPropertyDetector} reports
  * for scenes.
@@ -168,6 +172,8 @@ final class PrefabClassGenerator
             $lines[] = $indent.'    ->with('.$this->renderComponent($component).')';
         }
 
+        array_push($lines, ...$this->renderFlags($entity, $indent));
+
         foreach ($this->childrenOf($entity) as $child) {
             foreach ($this->renderChild($child, 1) as $line) {
                 $lines[] = $line;
@@ -194,6 +200,8 @@ final class PrefabClassGenerator
             $lines[] = $indent.'    ->with('.$this->renderComponent($component).')';
         }
 
+        array_push($lines, ...$this->renderFlags($child, $indent));
+
         foreach ($this->childrenOf($child) as $grandChild) {
             foreach ($this->renderChild($grandChild, $depth + 1) as $line) {
                 $lines[] = $line;
@@ -202,6 +210,20 @@ final class PrefabClassGenerator
 
         // Back up to the parent so the next sibling attaches at the right level.
         $lines[] = $indent.'->end()';
+
+        return $lines;
+    }
+
+    /**
+     * @param  array<string, mixed>  $entity
+     * @return list<string>
+     */
+    private function renderFlags(array $entity, string $indent): array
+    {
+        $lines = ($entity['persistent'] ?? false) ? [$indent.'    ->persist()'] : [];
+        foreach (is_array($entity['tags'] ?? null) ? $entity['tags'] : [] as $tag) {
+            $lines[] = $indent.'    ->tag('.var_export((string) $tag, true).')';
+        }
 
         return $lines;
     }
@@ -223,10 +245,11 @@ final class PrefabClassGenerator
         $this->imports[$class] = true;
         $short = $this->shortName($class);
 
-        $args = $this->constructorArgs($class, $component);
+        $reflection = new ReflectionClass($class);
+        [$args, $passed] = $this->constructorArgs($reflection, $component);
         $expr = $args === [] ? "new {$short}" : "new {$short}(".implode(', ', $args).')';
 
-        $assignments = $this->propertyAssignments($class, $component);
+        $assignments = $this->propertyAssignments($reflection, $component, $passed);
         if ($assignments === []) {
             return $args === [] ? $expr.'()' : $expr;
         }
@@ -242,84 +265,140 @@ final class PrefabClassGenerator
     }
 
     /**
-     * Named constructor arguments for the values the component carries.
+     * Named constructor arguments, for the parameters that mean the same as the
+     * property of their name.
      *
+     * A constructor may take `list<Vec3>` or a value object where the property
+     * holds the flat form; passing the stored value there loses it or throws.
+     * Those are assigned after construction instead, which is also what the
+     * engine's deserializer does.
+     *
+     * @param  ReflectionClass<object>  $reflection
      * @param  array<string, mixed>  $data
-     * @return list<string>
+     * @return array{0: list<string>, 1: array<string, true>} arguments, and the properties they cover
      */
-    private function constructorArgs(string $class, array $data): array
+    private function constructorArgs(ReflectionClass $reflection, array $data): array
     {
-        $constructor = (new ReflectionClass($class))->getConstructor();
-        if ($constructor === null) {
-            return [];
-        }
-
         $args = [];
-        foreach ($constructor->getParameters() as $param) {
+        $passed = [];
+        foreach ($reflection->getConstructor()?->getParameters() ?? [] as $param) {
             $name = $param->getName();
             if (! array_key_exists($name, $data)) {
                 continue;
             }
 
-            $type = $param->getType();
-            $rendered = $this->renderValue(
-                $data[$name],
-                $type instanceof ReflectionNamedType ? $type->getName() : null,
-            );
-            if ($rendered !== null) {
-                $args[] = $name.': '.$rendered;
+            $type = $this->typeName($param->getType());
+            // A plain array parameter says nothing about its elements.
+            $matches = $param->isPromoted() || ! $reflection->hasProperty($name)
+                || ($type !== 'array' && $type === $this->typeName($reflection->getProperty($name)->getType()));
+            if (! $matches) {
+                if ($param->isOptional()) {
+                    continue;
+                }
+                if ($type !== 'array') {
+                    throw new RuntimeException(
+                        "Cannot write {$reflection->getName()}: required parameter \${$name} does not match its property"
+                    );
+                }
+            }
+
+            $args[] = $name.': '.$this->renderChecked($data[$name], $type, $reflection->getName(), $name);
+            if ($matches) {
+                $passed[$name] = true;
             }
         }
 
-        return $args;
+        return [$args, $passed];
     }
 
     /**
-     * Public writable properties the constructor did not already consume.
+     * Property values the constructor call does not already carry.
      *
+     * @param  ReflectionClass<object>  $reflection
      * @param  array<string, mixed>  $data
+     * @param  array<string, true>  $passed
      * @return list<array{name: string, value: string}>
      */
-    private function propertyAssignments(string $class, array $data): array
+    private function propertyAssignments(ReflectionClass $reflection, array $data, array $passed): array
     {
-        $reflection = new ReflectionClass($class);
-
-        $consumed = [];
-        $constructor = $reflection->getConstructor();
-        if ($constructor !== null) {
-            foreach ($constructor->getParameters() as $param) {
-                $consumed[$param->getName()] = true;
-            }
-        }
-
         $assignments = [];
-        foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+        foreach ($reflection->getProperties() as $property) {
             $name = $property->getName();
-            if ($property->isStatic() || $property->isReadOnly()) {
-                continue;
-            }
-            if (isset($consumed[$name]) || ! array_key_exists($name, $data)) {
+            if ($property->isStatic() || isset($passed[$name]) || ! array_key_exists($name, $data)) {
                 continue;
             }
 
             // A value equal to the declared default carries no information.
             $value = $data[$name];
-            if ($property->hasDefaultValue() && $property->getDefaultValue() == $value) {
+            if ($this->isDefault($reflection, $property, $value)) {
                 continue;
             }
 
-            $type = $property->getType();
-            $rendered = $this->renderValue($value, $type instanceof ReflectionNamedType ? $type->getName() : null);
-            if ($rendered !== null) {
-                $assignments[] = ['name' => $name, 'value' => $rendered];
+            if (! $property->isPublic() || $property->isReadOnly()) {
+                if ($property->getAttributes(Property::class) === []) {
+                    continue;
+                }
+                throw new RuntimeException(
+                    "Cannot write {$reflection->getName()}::\${$name}: not a constructor parameter and not writable"
+                );
             }
+
+            $assignments[] = [
+                'name' => $name,
+                'value' => $this->renderChecked($value, $this->typeName($property->getType()), $reflection->getName(), $name),
+            ];
         }
 
         return $assignments;
     }
 
+    /** @param  ReflectionClass<object>  $reflection */
+    private function isDefault(ReflectionClass $reflection, ReflectionProperty $property, mixed $value): bool
+    {
+        if (! $property->hasDefaultValue() || ! $this->sameValue($property->getDefaultValue(), $value)) {
+            return false;
+        }
+
+        // The constructor's own default may differ from the declared one; null
+        // is its usual way of saying "keep the declared default".
+        foreach ($reflection->getConstructor()?->getParameters() ?? [] as $param) {
+            if ($param->getName() === $property->getName() && $param->isDefaultValueAvailable()) {
+                $fallback = $param->getDefaultValue();
+
+                return $fallback === null || $this->sameValue($fallback, $value);
+            }
+        }
+
+        return true;
+    }
+
+    /** A PHP default against a document value, where JSON has turned 2.0 into 2. */
+    private function sameValue(mixed $default, mixed $value): bool
+    {
+        if ($default instanceof UnitEnum) {
+            return ($default instanceof BackedEnum ? $default->value : $default->name) === $value;
+        }
+        if ((is_float($default) && is_int($value)) || (is_int($default) && is_float($value))) {
+            return (float) $default === (float) $value;
+        }
+
+        return $default === $value;
+    }
+
+    private function typeName(?ReflectionType $type): ?string
+    {
+        return $type instanceof ReflectionNamedType ? $type->getName() : null;
+    }
+
+    private function renderChecked(mixed $value, ?string $typeName, string $class, string $name): string
+    {
+        return $this->renderValue($value, $typeName) ?? throw new RuntimeException(
+            "Cannot write {$class}::\${$name}: ".get_debug_type($value)." is not a valid {$typeName}"
+        );
+    }
+
     /**
-     * One value as a PHP literal, or null when it cannot be expressed.
+     * One value as a PHP literal, or null when the declared type cannot take it.
      *
      * The declared type decides the shape: the document stores a Vec3 as
      * `{x, y, z}`, and only the type says whether that is a Vec3, a Color, or
@@ -335,8 +414,8 @@ final class PrefabClassGenerator
             return $this->renderEnum($value, $typeName);
         }
 
-        if ($typeName !== null && is_array($value) && class_exists($typeName)) {
-            return $this->renderValueObject($value, $typeName);
+        if ($typeName !== null && class_exists($typeName)) {
+            return is_array($value) ? $this->renderValueObject($value, $typeName) : null;
         }
 
         // JSON has one number type, so a float-typed field arrives as an int
@@ -344,6 +423,15 @@ final class PrefabClassGenerator
         // type, or the generated file is littered with `new Vec3(0, 3.5, 0)`.
         if ($typeName === 'float' && (is_int($value) || is_float($value))) {
             return $this->renderFloat((float) $value);
+        }
+
+        if ($typeName === 'int' && is_float($value)) {
+            return floor($value) === $value ? (string) (int) $value : null;
+        }
+
+        // Generated files are strict: a string is not a number or a list.
+        if (is_string($value) && in_array($typeName, ['int', 'float', 'bool', 'array'], true)) {
+            return null;
         }
 
         if (is_bool($value) || is_int($value) || is_string($value)) {
@@ -363,9 +451,10 @@ final class PrefabClassGenerator
 
     /**
      * A value object the document stores as a map — Vec2/Vec3/Vec4, Color,
-     * Quaternion, Rect. Its constructor parameter order defines the mapping.
+     * Quaternion, Rect — or as a plain list. Its constructor parameter order
+     * defines the mapping.
      *
-     * @param  array<string, mixed>  $value
+     * @param  array<mixed>  $value
      */
     private function renderValueObject(array $value, string $class): ?string
     {
@@ -375,25 +464,25 @@ final class PrefabClassGenerator
         }
 
         $args = [];
-        foreach ($constructor->getParameters() as $param) {
+        $gap = false;
+        foreach ($constructor->getParameters() as $position => $param) {
             $name = $param->getName();
-            if (! array_key_exists($name, $value)) {
+            $key = array_is_list($value) ? $position : $name;
+            if (! array_key_exists($key, $value)) {
                 if ($param->isDefaultValueAvailable()) {
+                    $gap = true;
+
                     continue;
                 }
 
                 return null;
             }
 
-            $type = $param->getType();
-            $rendered = $this->renderValue(
-                $value[$name],
-                $type instanceof ReflectionNamedType ? $type->getName() : null,
-            );
+            $rendered = $this->renderValue($value[$key], $this->typeName($param->getType()));
             if ($rendered === null) {
                 return null;
             }
-            $args[] = $rendered;
+            $args[] = $gap ? $name.': '.$rendered : $rendered;
         }
 
         $this->imports[$class] = true;
@@ -401,20 +490,12 @@ final class PrefabClassGenerator
         return 'new '.$this->shortName($class).'('.implode(', ', $args).')';
     }
 
+    /** Backed enums are stored by value, pure enums by case name. */
     private function renderEnum(mixed $value, string $enumClass): ?string
     {
-        if (! is_int($value) && ! is_string($value)) {
-            return null;
-        }
-
-        $enum = new ReflectionEnum($enumClass);
-        if (! $enum->isBacked()) {
-            return null;
-        }
-
-        foreach ($enum->getCases() as $case) {
+        foreach ((new ReflectionEnum($enumClass))->getCases() as $case) {
             $instance = $case->getValue();
-            if ($instance instanceof BackedEnum && $instance->value === $value) {
+            if (($instance instanceof BackedEnum ? $instance->value : $instance->name) === $value) {
                 $this->imports[$enumClass] = true;
 
                 return $this->shortName($enumClass).'::'.$case->getName();
@@ -432,10 +513,9 @@ final class PrefabClassGenerator
         $isList = array_is_list($value);
         $parts = [];
         foreach ($value as $key => $item) {
-            $rendered = $this->renderValue($item, null);
-            if ($rendered === null) {
-                continue;
-            }
+            $rendered = $this->renderValue($item, null) ?? throw new RuntimeException(
+                'Cannot write an array element of type '.get_debug_type($item)
+            );
             $parts[] = $isList ? $rendered : var_export($key, true).' => '.$rendered;
         }
 

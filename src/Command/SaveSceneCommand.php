@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Component\Transform3D;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\DroppedPropertyDetector;
 use PHPolygon\Editor\Scene\PrefabFlattener;
+use PHPolygon\Editor\Scene\SceneRoundTripCheck;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -64,7 +66,22 @@ class SaveSceneCommand implements CommandInterface
 
         $className = str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $sceneName)));
         $path = Path::join($scenesDir, $className.'.php');
+        /** @var list<array<string, mixed>> $entities */
+        $entities = is_array($data['entities'] ?? null) ? array_values($data['entities']) : [];
+        $data['entities'] = $this->completePlacements($entities);
         $generated = $context->transpiler->fromArray($data);
+
+        // Run it before it replaces the file: a value this engine's generator
+        // cannot write would otherwise be gone for good.
+        $check = SceneRoundTripCheck::check($data, $generated, $context->transpiler);
+        if ($check['lost'] !== []) {
+            throw new RuntimeException(
+                'Not saved, the PHP scene would lose data: '.implode('; ', array_slice($check['lost'], 0, 5))
+                .(count($check['lost']) > 5 ? ' and '.(count($check['lost']) - 5).' more' : '')
+                .'. The file is unchanged. Updating phpolygon/phpolygon may fix this.'
+            );
+        }
+
         file_put_contents($path, $generated);
         $doc->markClean();
 
@@ -73,13 +90,43 @@ class SaveSceneCommand implements CommandInterface
         // back with an empty mesh graph or heightmap and no explanation.
         $dropped = DroppedPropertyDetector::detect($data, $generated);
 
+        $warning = DroppedPropertyDetector::describe($dropped);
+        if ($check['changed'] !== []) {
+            $warning = trim($warning.' Saved, but these values come back changed when the scene is loaded: '
+                .implode('; ', array_slice($check['changed'], 0, 5)).'.');
+        }
+
         return $this->withFlattenReport([
             'saved' => $path,
             'dirty' => false,
             'format' => 'php',
             'dropped' => $dropped,
-            'warning' => DroppedPropertyDetector::describe($dropped),
+            'warning' => $warning,
         ], $flattened);
+    }
+
+    /**
+     * Give every prefab instance's Transform3D a position. Engine 0.178.0 writes
+     * `->at(new Vec3(...))` for one without a position but forgets the import, so
+     * the saved scene does not load.
+     *
+     * @param  list<array<string, mixed>>  $entities
+     * @return list<array<string, mixed>>
+     */
+    private function completePlacements(array $entities): array
+    {
+        foreach ($entities as $i => $entity) {
+            if (! is_string($entity['prefab'] ?? null) || ! is_array($entity['components'] ?? null)) {
+                continue;
+            }
+            foreach ($entity['components'] as $j => $component) {
+                if (($component['_class'] ?? null) === Transform3D::class) {
+                    $entities[$i]['components'][$j] += ['position' => ['x' => 0.0, 'y' => 0.0, 'z' => 0.0]];
+                }
+            }
+        }
+
+        return $entities;
     }
 
     /**
