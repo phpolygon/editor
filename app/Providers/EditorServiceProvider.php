@@ -125,6 +125,7 @@ class EditorServiceProvider extends ServiceProvider
         $this->app->singleton(SceneTranspiler::class);
         $this->app->singleton(ProjectLoader::class);
         $this->app->singleton(ProjectAutoloader::class);
+        $this->app->singleton(IsolatedCommandRunner::class);
         $this->app->singleton(
             RecentProjects::class,
             fn () => new RecentProjects(storage_path('app/recent-projects.json')),

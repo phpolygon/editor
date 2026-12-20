@@ -27,6 +27,7 @@ final class ProjectCodeLoader
         MeshRegistry::clear();
         MaterialRegistry::clear();
         PrefabBaseline::forget();
+        $this->registry->clear();
 
         $this->autoloader->register($dir, $manifest->psr4Roots);
 

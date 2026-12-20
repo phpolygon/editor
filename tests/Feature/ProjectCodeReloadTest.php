@@ -110,6 +110,28 @@ class ProjectCodeReloadTest extends TestCase
     }
 
     #[Test]
+    public function a_fatal_error_in_changed_code_is_reported_and_the_server_survives(): void
+    {
+        $dir = $this->project('a', 'A');
+        $this->start();
+        $this->open($dir);
+        $this->sceneContent();
+
+        $marker = $dir.'/src/Component/Marker.php';
+        $working = file_get_contents($marker);
+        // Compiles to a fatal error, which no try/catch can stop.
+        $this->change($marker, '#[Property]', 'public function x(): void {} public function x(): void {} #[Property]');
+        $result = $this->request('tools/call', ['name' => 'editor_command', 'arguments' => [
+            'command' => 'load_scene', 'arguments' => '{"sceneName":"MainScene"}',
+        ]]);
+        $this->assertTrue($result['isError']);
+        $this->assertStringContainsString('Cannot redeclare', $result['content'][0]['text']);
+
+        file_put_contents($marker, $working);
+        $this->assertSame(['CameraA', 'A-default'], $this->sceneContent());
+    }
+
+    #[Test]
     public function the_window_never_saves_the_previous_project_into_the_next_one(): void
     {
         $a = $this->project('a', 'A');
@@ -120,12 +142,12 @@ class ProjectCodeReloadTest extends TestCase
         $this->postJson('/api/editor/command', ['command' => 'load_scene', 'args' => ['sceneName' => 'MainScene']])->assertOk();
 
         $opened = $this->postJson('/api/editor/project/open', ['dir' => $b])->assertOk();
-        $this->assertSame('B-default', $opened->json('data.components')[self::MARKER]['properties'][0]['default']);
         $this->postJson('/api/editor/command', ['command' => 'save_scene'])->assertStatus(422);
         $this->assertSame($before, $this->filesOf($b));
 
         $loaded = $this->postJson('/api/editor/command', ['command' => 'load_scene', 'args' => ['sceneName' => 'MainScene']]);
         $this->assertSame('CameraB', $loaded->assertOk()->json('data.entities.0.name'));
+        $this->assertSame('B-default', $opened->json('data.components')[self::MARKER]['properties'][0]['default']);
     }
 
     private function project(string $folder, string $tag): string

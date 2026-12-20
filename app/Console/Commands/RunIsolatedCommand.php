@@ -6,33 +6,68 @@ use App\Services\IsolatedCommandRunner;
 use Illuminate\Console\Command;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectCode;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\UI\WidgetDocument;
 use PHPolygon\UI\PanelLayout;
 
 /**
- * One editor command in a process of its own, spawned by
- * {@see IsolatedCommandRunner}. Request and reply travel through
- * files, so that whatever project code prints cannot corrupt them.
+ * Runs editor commands for {@see IsolatedCommandRunner}, one request per line on
+ * stdin until it closes. Request and reply travel through files, so that
+ * whatever project code prints cannot corrupt them.
  */
 class RunIsolatedCommand extends Command
 {
-    protected $signature = 'editor:isolated {request} {reply}';
+    protected $signature = 'editor:isolated';
 
-    protected $description = 'Run one editor command in a fresh process (internal)';
+    protected $description = 'Run editor commands in a process of their own (internal)';
 
     protected $hidden = true;
 
-    public function handle(): int
+    private ?string $projectDir = null;
+
+    public function handle(IsolatedCommandRunner $runner): int
     {
-        $request = json_decode((string) file_get_contents($this->argument('request')), true, 512, JSON_THROW_ON_ERROR);
+        while (($line = fgets(STDIN)) !== false) {
+            [$in, $out] = json_decode($line, true, 2, JSON_THROW_ON_ERROR);
+            $request = json_decode((string) file_get_contents($in), true, 512, JSON_THROW_ON_ERROR);
 
-        session(['editor_project_dir' => $request['projectDir']]);
-        $context = app(EditorContext::class);
+            session()->flush();
+            session(['editor_project_dir' => $request['projectDir']]);
+            app()->forgetInstance(EditorContext::class);
+            app()->forgetInstance(EditorCommandBus::class);
+            $context = app(EditorContext::class);
 
+            $outdated = $this->projectDir !== null && $this->projectDir !== $request['projectDir'];
+            $this->projectDir = $request['projectDir'];
+            $outdated = $outdated || ($request['command'] === null
+                ? $runner->staleness($context) !== ProjectCode::CURRENT
+                : $runner->required($request['command'], $context));
+            if ($outdated) {
+                echo IsolatedCommandRunner::OUTDATED."\n";
+
+                return self::SUCCESS;
+            }
+
+            file_put_contents($out, json_encode(
+                $this->answer($request, $context),
+                JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE,
+            ));
+            echo "\n".IsolatedCommandRunner::DONE."\n";
+        }
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<string, mixed>  $request
+     * @return array<string, mixed>
+     */
+    private function answer(array $request, EditorContext $context): array
+    {
         if ($request['command'] === null) {
-            return $this->reply(['result' => app(ComponentRegistry::class)->toArray()]);
+            return ['result' => app(ComponentRegistry::class)->toArray()];
         }
 
         if ($request['scene'] !== null) {
@@ -56,7 +91,7 @@ class RunIsolatedCommand extends Command
 
         $scene = $context->activeDocument;
 
-        return $this->reply($reply + [
+        return $reply + [
             'scene' => $scene === null ? null : [
                 'state' => $scene->toState(),
                 'dirty' => $scene->isDirty(),
@@ -64,17 +99,6 @@ class RunIsolatedCommand extends Command
             ],
             'ui' => $context->activeWidgetDocument?->toArray(),
             'panel' => $context->activePanelLayout?->toArray(),
-        ]);
-    }
-
-    /** @param array<string, mixed> $reply */
-    private function reply(array $reply): int
-    {
-        file_put_contents($this->argument('reply'), json_encode(
-            $reply,
-            JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_INVALID_UTF8_SUBSTITUTE,
-        ));
-
-        return self::SUCCESS;
+        ];
     }
 }

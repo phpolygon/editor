@@ -12,17 +12,32 @@ use PHPolygon\Geometry\MeshRegistry;
 use PHPolygon\Rendering\MaterialRegistry;
 use PHPolygon\UI\PanelLayout;
 use RuntimeException;
+use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 
 /**
- * Runs editor commands through `artisan editor:isolated`: a new PHP process that
- * loads the open project's code as it is on disk now. The active documents go
- * there and come back.
+ * Runs editor commands through `artisan editor:isolated`: another PHP process
+ * that loads the open project's code as it is on disk now. The active documents
+ * go there and come back.
+ *
+ * That process stays for the following commands, until it reports that its own
+ * code is outdated too and a new one takes its place.
  */
 final class IsolatedCommandRunner implements CommandIsolation
 {
     /** Commands that run scene classes. */
     private const RUNS_SCENES = ['load_scene', 'list_scenes'];
+
+    /** The other process writes one of these lines after each request. */
+    public const DONE = "\x1eeditor:done";
+
+    public const OUTDATED = "\x1eeditor:outdated";
+
+    private const TIMEOUT = 300.0;
+
+    private ?Process $process = null;
+
+    private ?InputStream $input = null;
 
     public function required(string $command, EditorContext $context): bool
     {
@@ -122,20 +137,15 @@ final class IsolatedCommandRunner implements CommandIsolation
                 JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION,
             ));
 
-            $ini = php_ini_loaded_file();
-            $process = new Process(
-                [PHP_BINARY, ...($ini === false ? [] : ['-c', $ini]), base_path('artisan'), 'editor:isolated', $in, $out],
-                base_path(),
-                null,
-                null,
-                300.0,
-            );
-            $process->run();
+            // A process that is outdated runs nothing, so asking a new one is safe.
+            if ($this->send($in, $out) === self::OUTDATED) {
+                $this->stop();
+                $this->send($in, $out);
+            }
 
             $reply = json_decode((string) file_get_contents($out), true);
             if (! is_array($reply)) {
-                $output = trim($process->getErrorOutput()."\n".$process->getOutput());
-                throw new RuntimeException('The project code failed to run: '.mb_substr($output, 0, 2000));
+                throw new RuntimeException('The project code failed to run: the process gave no answer.');
             }
 
             return $reply;
@@ -143,5 +153,59 @@ final class IsolatedCommandRunner implements CommandIsolation
             @unlink($in);
             @unlink($out);
         }
+    }
+
+    /** @return self::DONE|self::OUTDATED */
+    private function send(string $in, string $out): string
+    {
+        $process = $this->process();
+        $this->input->write(json_encode([$in, $out], JSON_THROW_ON_ERROR)."\n");
+
+        $output = '';
+        $deadline = microtime(true) + self::TIMEOUT;
+        while (true) {
+            // Read the state first: what a process wrote before ending is still read.
+            $running = $process->isRunning();
+            $output .= $process->getIncrementalOutput();
+            foreach ([self::DONE, self::OUTDATED] as $marker) {
+                if (str_contains($output, $marker."\n")) {
+                    return $marker;
+                }
+            }
+            if (! $running || microtime(true) > $deadline) {
+                $errors = trim($process->getErrorOutput()."\n".$output);
+                $this->stop();
+                throw new RuntimeException('The project code failed to run: '.mb_substr($errors, 0, 2000));
+            }
+            usleep(2000);
+        }
+    }
+
+    private function process(): Process
+    {
+        if ($this->process?->isRunning()) {
+            return $this->process;
+        }
+
+        $ini = php_ini_loaded_file();
+        $this->input = new InputStream;
+        $this->process = new Process(
+            [PHP_BINARY, ...($ini === false ? [] : ['-c', $ini]), base_path('artisan'), 'editor:isolated'],
+            base_path(),
+            null,
+            $this->input,
+            null,
+        );
+        $this->process->start();
+
+        return $this->process;
+    }
+
+    private function stop(): void
+    {
+        $this->input?->close();
+        $this->process?->stop(1);
+        $this->process = null;
+        $this->input = null;
     }
 }

@@ -90,6 +90,12 @@ class ComponentRegistry
         }
     }
 
+    /** Forget every schema: another project has other components. */
+    public function clear(): void
+    {
+        $this->components = [];
+    }
+
     public function get(string $className): ComponentSchema
     {
         if (! isset($this->components[$className])) {
