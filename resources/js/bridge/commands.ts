@@ -41,6 +41,28 @@ export function getEntities(search: string, limit = 200): Promise<{ total: numbe
     return cmd<{ total: number; entities: EntityNode[] }>('get_entities', { search, limit });
 }
 
+export function getEntity(name: string): Promise<{ entities: EntityNode[] }> {
+    return cmd<{ entities: EntityNode[] }>('get_entities', { name, limit: 1 });
+}
+
+export interface EntityName {
+    name: string;
+    id: number | null;
+}
+
+/** Names matching a search, or going by the given ids, in the whole scene. */
+export function findEntities(query: { search?: string; ids?: number[]; limit?: number }): Promise<{ total: number; entities: EntityName[] }> {
+    return cmd('find_entities', query);
+}
+
+/** See GetComponentRevisionCommand. */
+export function getComponentRevision(
+    entity: string,
+    components: Record<string, string[] | null>,
+): Promise<{ revision: string }> {
+    return cmd('get_component_revision', { entity, components });
+}
+
 export interface SceneInstanceGroup {
     meshId: string;
     materialId: string;
@@ -602,8 +624,9 @@ export function saveAudio(
 export function saveTexture(
     name: string,
     data: string,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
-    return cmd('save_texture', { name, data });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_texture', { name, data, expectedRevision });
 }
 
 export function spawnPrefab(

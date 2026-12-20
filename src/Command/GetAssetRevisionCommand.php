@@ -11,7 +11,7 @@ use PHPolygon\Editor\Support\AssetRevision;
 use RuntimeException;
 
 #[CommandInfo('asset', 'Revision of an asset file; pass it as expectedRevision to a save command to refuse overwriting later changes.')]
-#[Arg('kind', 'string', required: true, description: 'mesh, material, shader, terrain or audio')]
+#[Arg('kind', 'string', required: true, description: 'mesh, material, shader, terrain, audio or texture')]
 #[Arg('name', 'string', required: true, description: 'Asset name')]
 class GetAssetRevisionCommand implements CommandInterface
 {

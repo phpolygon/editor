@@ -577,8 +577,22 @@ export const useSceneStore = defineStore('scene', () => {
         value: unknown,
     ) {
         await commands.updateProperty(entityName, component, property, value);
-        await refreshHierarchy();
+        if (totalEntities.value === null) await refreshHierarchy();
+        else await refreshEntity(entityName);
         dirty.value = true;
+    }
+
+    /**
+     * Read one entity back into the tree. A large scene's tree is a page or a
+     * search result, which reading the hierarchy would replace with the first page.
+     */
+    async function refreshEntity(entityName: string) {
+        const [fresh] = normaliseEntities((await commands.getEntity(entityName)).entities);
+        const entity = findEntity(entityName);
+        if (fresh && entity) {
+            entity.id = fresh.id;
+            entity.components = fresh.components;
+        }
     }
 
     /**

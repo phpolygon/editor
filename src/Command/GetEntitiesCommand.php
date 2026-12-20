@@ -13,6 +13,7 @@ use RuntimeException;
 
 #[CommandInfo('entity', 'A page of the entities of the active scene, optionally filtered. For scenes too large to read at once.')]
 #[Arg('search', 'string', default: '', description: 'Part of an entity name, component class or prefab class (case-insensitive)')]
+#[Arg('name', 'string', description: 'Only the entity named exactly so')]
 #[Arg('offset', 'int', default: 0, description: 'Matches to skip')]
 #[Arg('limit', 'int', default: 100, description: 'Matches to return, at most 500')]
 class GetEntitiesCommand implements CommandInterface
@@ -29,14 +30,15 @@ class GetEntitiesCommand implements CommandInterface
         }
 
         $search = strtolower((string) ($this->args['search'] ?? ''));
+        $name = is_string($this->args['name'] ?? null) ? $this->args['name'] : null;
         $offset = max(0, (int) ($this->args['offset'] ?? 0));
         $limit = max(1, min(LargeScene::PAGE, (int) ($this->args['limit'] ?? 100)));
 
         $total = 0;
         $page = [];
-        $walk = function (array $entities, ?string $parent) use (&$walk, &$total, &$page, $search, $offset, $limit): void {
+        $walk = function (array $entities, ?string $parent) use (&$walk, &$total, &$page, $search, $name, $offset, $limit): void {
             foreach ($entities as $entity) {
-                if ($search === '' || $this->matches($entity, $search)) {
+                if (($name === null || ($entity['name'] ?? null) === $name) && ($search === '' || $this->matches($entity, $search))) {
                     if ($total >= $offset && count($page) < $limit) {
                         // Each entity on its own: its children are matches of their own.
                         $children = count($entity['children'] ?? []);

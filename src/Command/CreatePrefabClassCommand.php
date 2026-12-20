@@ -8,10 +8,10 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Registry\PrefabScanner;
-use PHPolygon\Editor\Scene\EntityLinks;
 use PHPolygon\Editor\Scene\PrefabBaseline;
 use PHPolygon\Editor\Scene\PrefabClassFile;
 use PHPolygon\Editor\Scene\PrefabClassGenerator;
+use PHPolygon\Editor\Scene\PrefabReferences;
 use RuntimeException;
 
 /**
@@ -85,17 +85,7 @@ class CreatePrefabClassCommand implements CommandInterface
             ? trim($this->args['namespace'], '\\')
             : rtrim($rootNamespace, '\\').'\\'.PrefabClassFile::SUBNAMESPACE;
 
-        // build() cannot refer to entities: the ids of this document would bind
-        // to whatever carries them at runtime.
-        $unresolved = [];
-        $entity = EntityLinks::mapEntities(
-            [$entity],
-            static function (int $id, string $entity, string $component, string $property) use (&$unresolved): ?int {
-                $unresolved[] = compact('entity', 'component', 'property');
-
-                return null;
-            },
-        )[0];
+        [$entity, $unresolved] = PrefabReferences::prepare($doc->getEntities(), $entity);
 
         $source = (new PrefabClassGenerator)->generate($entity, $namespace, $className);
 

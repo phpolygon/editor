@@ -7,6 +7,7 @@ namespace PHPolygon\Editor\Command;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Support\AssetRevision;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -20,6 +21,7 @@ use RuntimeException;
 #[CommandInfo('texture', 'Save a PNG to assets/textures/<name>.png.')]
 #[Arg('name', 'string', required: true, description: 'Texture name')]
 #[Arg('data', 'string', required: true, description: 'Base64 or data URL PNG')]
+#[Arg('expectedRevision', 'string', description: 'Refuse when the file no longer has this revision (get_asset_revision)')]
 class SaveTextureCommand implements CommandInterface
 {
     private const TEXTURES_SUBDIR = 'textures';
@@ -39,6 +41,8 @@ class SaveTextureCommand implements CommandInterface
             throw new RuntimeException("Invalid texture name: {$name}");
         }
 
+        AssetRevision::assertExpected($context, 'texture', $sanitized, $this->args['expectedRevision'] ?? null);
+
         $binary = $this->decodeData(is_string($this->args['data'] ?? null) ? $this->args['data'] : '');
 
         $dir = Path::join($context->getAssetsDir(), self::TEXTURES_SUBDIR);
@@ -55,6 +59,7 @@ class SaveTextureCommand implements CommandInterface
 
         return [
             'saved' => true,
+            'revision' => AssetRevision::of($context, 'texture', $sanitized),
             'name' => $sanitized,
             'path' => $filePath,
             'relativePath' => $relativePath,
