@@ -39,9 +39,43 @@ final class PrefabFlattener
 
         $expanded = 0;
         $skipped = [];
-        $result = self::walk($entities, $used, $expanded, $skipped);
+        $next = EntityLinks::highestId($entities);
+        $result = self::walk($entities, $used, $expanded, $skipped, $next);
 
         return ['entities' => $result, 'expanded' => $expanded, 'skipped' => $skipped];
+    }
+
+    /**
+     * Every expansion gets ids of its own, and references inside the prefab
+     * follow. Any other reference value the prefab's code produced means
+     * nothing in this document and is cleared.
+     *
+     * @param  array<string, mixed>  $content
+     * @param  array<string, mixed>  $instance
+     * @return array<string, mixed>
+     */
+    private static function renumber(array $content, array $instance, int &$next): array
+    {
+        $map = [];
+        $own = EntityLinks::idsByName([$instance])[$instance['name'] ?? ''] ?? null;
+        $walk = function (array $node, bool $root) use (&$walk, &$map, &$next, $own): array {
+            $id = $node['id'] ?? null;
+            unset($node['id']);
+            if (is_int($id)) {
+                $map[$id] = $root && $own !== null ? $own : ++$next;
+                $node = ['id' => $map[$id]] + $node;
+            }
+            foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $i => $child) {
+                $node['children'][$i] = $walk($child, false);
+            }
+
+            return $node;
+        };
+        $content = $walk($content, true);
+
+        return EntityLinks::mapEntities([$content], static function (int $id) use (&$map): ?int {
+            return $map[$id] ?? null;
+        })[0];
     }
 
     /**
@@ -50,7 +84,7 @@ final class PrefabFlattener
      * @param  list<string>  $skipped
      * @return list<array<string, mixed>>
      */
-    private static function walk(array $entities, array &$used, int &$expanded, array &$skipped): array
+    private static function walk(array $entities, array &$used, int &$expanded, array &$skipped, int &$next): array
     {
         $result = [];
 
@@ -59,7 +93,7 @@ final class PrefabFlattener
 
             if ($prefabClass === '') {
                 if (is_array($entity['children'] ?? null)) {
-                    $entity['children'] = self::walk(array_values($entity['children']), $used, $expanded, $skipped);
+                    $entity['children'] = self::walk(array_values($entity['children']), $used, $expanded, $skipped, $next);
                 }
                 $result[] = $entity;
 
@@ -78,7 +112,14 @@ final class PrefabFlattener
 
             /** @var list<array<string, mixed>> $authored */
             $authored = is_array($entity['components'] ?? null) ? array_values($entity['components']) : [];
+            $content = self::renumber($content, $entity, $next);
             $content = self::applyOverrides($content, $authored);
+            // The instance keeps its identity: references to it must still land.
+            foreach (['id', 'persistent', 'tags'] as $key) {
+                if (isset($entity[$key])) {
+                    $content[$key] = $entity[$key];
+                }
+            }
 
             // The prefab names its own parts, so two instances of one prefab
             // would collide. Only the descendants are renamed: the instance's
@@ -89,7 +130,7 @@ final class PrefabFlattener
                 $children = is_array($content['children'] ?? null) ? array_values($content['children']) : [];
                 $content['children'] = array_merge(
                     $children,
-                    self::walk(array_values($entity['children']), $used, $expanded, $skipped),
+                    self::walk(array_values($entity['children']), $used, $expanded, $skipped, $next),
                 );
             }
 

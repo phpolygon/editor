@@ -14,7 +14,7 @@ use RuntimeException;
 #[Arg('entity', 'string', required: true, description: 'Entity name')]
 #[Arg('component', 'string', required: true, description: 'Fully qualified component class (see list_components)')]
 #[Arg('property', 'string', required: true)]
-#[Arg('value', 'mixed', required: true)]
+#[Arg('value', 'mixed', required: true, description: 'For an entity reference: the target entity name or id (a list or map of them for arrays)')]
 class UpdatePropertyCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref, shallowRef, toRaw } from 'vue';
+import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 import {
     emptyGraph,
     addNode,
@@ -70,6 +71,27 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
     // result back instead of leaving the edit stranded in a standalone asset.
     const linkedEntity = ref<EntityMeshLink | null>(null);
 
+    // What is on disk under the open document, and the content as it was then.
+    const opened = shallowRef<OpenedAsset | null>(null);
+    const baseline = shallowRef({ graph: '', mesh: null as RawMeshData | null });
+
+    function snapshot() {
+        return { graph: JSON.stringify(graph.value), mesh: toRaw(editedMesh.value) };
+    }
+
+    /** The open asset has changes on screen that are not in its file. */
+    const unsaved = computed(() => {
+        if (!opened.value) return false;
+        return editMode.value
+            ? toRaw(editedMesh.value) !== baseline.value.mesh
+            : JSON.stringify(graph.value) !== baseline.value.graph;
+    });
+
+    function standsFor(asset: OpenedAsset | null, content = snapshot()) {
+        opened.value = asset;
+        baseline.value = content;
+    }
+
     function starterGraph(): ProceduralGraphData {
         return addNode(emptyGraph(), createNode('box', 'box'));
     }
@@ -102,6 +124,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         editedMesh.value = null;
         name.value = 'mesh';
         linkedEntity.value = null;
+        standsFor(null);
     }
 
     /** Evaluate the current graph into MeshData via the backend. */
@@ -158,6 +181,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         loadedAssetName.value = null; // not one of our saved assets — Save makes a copy
         loadedAssetKind.value = null;
         editMode.value = true;
+        standsFor(null);
     }
 
     /** Save the current graph as a reusable mesh asset. */
@@ -167,7 +191,12 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
             error.value = result.errors[0] ?? 'Invalid graph';
             throw new Error(error.value);
         }
-        const saved = await saveMesh(name.value.trim() || 'mesh', graph.value.nodes, graph.value.output);
+        const meshName = name.value.trim() || 'mesh';
+        const content = snapshot();
+        const saved = await guardedSave('mesh', meshName, opened.value, (expected) =>
+            saveMesh(meshName, graph.value.nodes, graph.value.output, expected),
+        );
+        standsFor(writtenAsset(saved.name, saved), content);
         name.value = saved.name;
         loadedAssetName.value = saved.name;
         loadedAssetKind.value = 'graph';
@@ -176,9 +205,12 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
     }
 
     /** Load a saved mesh asset back into the editor (graph or baked raw). */
-    async function load(assetName: string) {
-        linkedEntity.value = null;
+    async function load(assetName: string, reload = false) {
+        if (!reload) linkedEntity.value = null;
+        const asset = await openedAsset('mesh', assetName);
         const data = await loadMeshAsset(assetName);
+        // A reload never replaces what was edited while the file was read.
+        if (reload && unsaved.value) return;
         name.value = data.name;
         loadedAssetName.value = data.name;
         loadedAssetKind.value = data.raw ? 'raw' : 'graph';
@@ -190,12 +222,32 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                 indices: [...data.raw.indices],
             };
             editMode.value = true;
+            standsFor(asset);
         } else {
             editMode.value = false;
             editedMesh.value = null;
             graph.value = { nodes: data.nodes as GraphNode[], output: data.output };
+            standsFor(asset);
             await evaluate();
         }
+    }
+
+    function syncFromDisk() {
+        return syncAsset({
+            kind: 'mesh',
+            opened: () => opened.value,
+            isDirty: () => unsaved.value,
+            reload: (assetName) => load(assetName, true),
+            gone: () => {
+                loadedAssetName.value = null;
+                standsFor(null);
+            },
+        });
+    }
+
+    /** The project changed: the document no longer stands for a file of it. */
+    function forgetDisk() {
+        standsFor(null);
     }
 
     /**
@@ -218,6 +270,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
             editedMesh.value = null;
             loadedAssetName.value = null;
             loadedAssetKind.value = null;
+            standsFor(null);
             name.value = target.meshId || target.entity;
             graph.value =
                 target.nodes.length > 0
@@ -320,7 +373,11 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                 ? freeAssetName(`${base}_baked`)
                 : base;
 
-        const saved = await saveRawMesh(target, baked);
+        const content = snapshot();
+        const saved = await guardedSave('mesh', target, opened.value, (expected) =>
+            saveRawMesh(target, baked, expected),
+        );
+        standsFor(writtenAsset(saved.name, saved), content);
         name.value = saved.name;
         loadedAssetName.value = saved.name;
         loadedAssetKind.value = 'raw';
@@ -387,7 +444,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         linkedEntity.value = null;
         const parts = await importMeshParts(file);
 
-        const savedMeshes: { name: string; mesh: RawMeshData }[] = [];
+        const savedMeshes: { name: string; mesh: RawMeshData; asset: OpenedAsset }[] = [];
         let materialCount = 0;
 
         for (const part of parts) {
@@ -396,12 +453,15 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                     const tex = await saveTexture(part.texture.suggestedName, part.texture.dataUrl);
                     part.material.albedoTexture = tex.relativePath;
                 }
-                part.material.id = part.name;
-                await saveMaterial(part.material);
+                const material = part.material;
+                material.id = part.name;
+                await guardedSave('material', part.name, null, (expected) => saveMaterial(material, expected));
                 materialCount++;
             }
-            const saved = await saveRawMesh(part.name, part.mesh);
-            savedMeshes.push({ name: saved.name, mesh: part.mesh });
+            const saved = await guardedSave('mesh', part.name, opened.value, (expected) =>
+                saveRawMesh(part.name, part.mesh, expected),
+            );
+            savedMeshes.push({ name: saved.name, mesh: part.mesh, asset: writtenAsset(saved.name, saved) });
         }
 
         await refreshAssets();
@@ -413,6 +473,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         loadedAssetName.value = first.name;
         loadedAssetKind.value = 'raw';
         editMode.value = true;
+        standsFor(first.asset);
 
         return { meshes: savedMeshes.length, materials: materialCount };
     }
@@ -421,7 +482,12 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
     async function saveCurrent() {
         const meshName = name.value.trim() || 'mesh';
         if (editMode.value && editedMesh.value) {
-            const saved = await saveRawMesh(meshName, editedMesh.value);
+            const mesh = editedMesh.value;
+            const content = snapshot();
+            const saved = await guardedSave('mesh', meshName, opened.value, (expected) =>
+                saveRawMesh(meshName, mesh, expected),
+            );
+            standsFor(writtenAsset(saved.name, saved), content);
             name.value = saved.name;
             loadedAssetName.value = saved.name;
             loadedAssetKind.value = 'raw';
@@ -441,12 +507,17 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
     async function deleteAsset(assetName: string) {
         await deleteMeshAsset(assetName);
         if (loadedAssetName.value === assetName) loadedAssetName.value = null;
+        if (opened.value?.name === assetName) standsFor(null);
         await refreshAssets();
     }
 
     /** Rename a saved asset, keeping it open if it was the one being edited. */
     async function renameAsset(assetName: string, newName: string) {
         const result = await renameMeshAsset(assetName, newName);
+        if (opened.value?.name === assetName) {
+            // Same content under the new name: edits on screen stay unsaved.
+            opened.value = await openedAsset('mesh', result.name);
+        }
         if (loadedAssetName.value === assetName) {
             loadedAssetName.value = result.name;
             name.value = result.name;
@@ -488,5 +559,9 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         updateEditedVertices,
         flipEditedNormals,
         importFile,
+        opened,
+        unsaved,
+        syncFromDisk,
+        forgetDisk,
     };
 });

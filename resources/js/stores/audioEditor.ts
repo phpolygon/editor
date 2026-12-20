@@ -13,6 +13,7 @@ import { defaultSynth, synthTone } from '@/audio/synth';
 import { encodeWav, arrayBufferToBase64 } from '@/audio/wav';
 import { playSamples, stop } from '@/audio/player';
 import { saveAudio } from '@/bridge/commands';
+import { fileName, guardedSave, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 
 const SAMPLE_RATE = 44100;
 
@@ -36,6 +37,13 @@ export const useAudioEditorStore = defineStore('audioEditor', () => {
     );
 
     const sampleRate = SAMPLE_RATE;
+
+    // The sounds this page wrote; sounds are never loaded, only saved.
+    const written = new Map<string, OpenedAsset>();
+
+    function forgetDisk() {
+        written.clear();
+    }
 
     function applyPreset(preset: SfxPresetName) {
         mode.value = 'sfx';
@@ -68,7 +76,12 @@ export const useAudioEditorStore = defineStore('audioEditor', () => {
     async function save() {
         const wav = encodeWav(samples.value, SAMPLE_RATE);
         const base64 = arrayBufferToBase64(wav);
-        return saveAudio(name.value.trim() || 'sfx', base64);
+        const soundName = name.value.trim() || 'sfx';
+        const result = await guardedSave('audio', soundName, written.get(fileName(soundName)) ?? null, (expected) =>
+            saveAudio(soundName, base64, expected),
+        );
+        written.set(fileName(soundName), writtenAsset(soundName, result));
+        return result;
     }
 
     return {
@@ -85,5 +98,6 @@ export const useAudioEditorStore = defineStore('audioEditor', () => {
         play,
         stopPlayback,
         save,
+        forgetDisk,
     };
 });

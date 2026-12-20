@@ -7,6 +7,7 @@ namespace PHPolygon\Editor\Command;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Support\AssetRevision;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -19,6 +20,7 @@ use RuntimeException;
 #[CommandInfo('audio', 'Save a WAV to assets/audio/<name>.wav.')]
 #[Arg('name', 'string', required: true, description: 'Sound name')]
 #[Arg('data', 'string', required: true, description: 'Base64 or data URL WAV')]
+#[Arg('expectedRevision', 'string', description: 'Refuse when the file no longer has this revision (get_asset_revision)')]
 class SaveAudioCommand implements CommandInterface
 {
     private const AUDIO_SUBDIR = 'audio';
@@ -38,6 +40,8 @@ class SaveAudioCommand implements CommandInterface
             throw new RuntimeException("Invalid audio name: {$name}");
         }
 
+        AssetRevision::assertExpected($context, 'audio', $sanitized, $this->args['expectedRevision'] ?? null);
+
         $binary = $this->decodeData(is_string($this->args['data'] ?? null) ? $this->args['data'] : '');
 
         $dir = Path::join($context->getAssetsDir(), self::AUDIO_SUBDIR);
@@ -54,6 +58,7 @@ class SaveAudioCommand implements CommandInterface
 
         return [
             'saved' => true,
+            'revision' => AssetRevision::of($context, 'audio', $sanitized),
             'name' => $sanitized,
             'path' => $filePath,
             'relativePath' => $relativePath,

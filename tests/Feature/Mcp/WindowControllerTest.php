@@ -118,6 +118,29 @@ class WindowControllerTest extends TestCase
         $this->assertTrue($body['isError']);
     }
 
+    public function test_unsaved_workspace_documents_are_not_written_over(): void
+    {
+        $this->report(['assets' => ['material:gold', 'mesh:my_crate']]);
+
+        foreach ([
+            'save_material' => ['material' => ['id' => 'gold']],
+            'save_mesh' => ['name' => 'my crate', 'nodes' => [['id' => 'box', 'type' => 'box']], 'output' => 'box'],
+            'delete_mesh_asset' => ['name' => 'my_crate'],
+        ] as $command => $args) {
+            [$body] = $this->command($command, $args);
+            $this->assertTrue($body['isError'], $command);
+            $this->assertStringContainsString('unsaved changes', $body['text']);
+        }
+        $this->assertFileDoesNotExist($this->project.'/assets/materials/gold.material.json');
+
+        [$other] = $this->command('save_material', ['material' => ['id' => 'silver']]);
+        $this->assertFalse($other['isError'], $other['text']);
+
+        [$forced, $event] = $this->command('save_material', ['material' => ['id' => 'gold'], 'discardUnsaved' => true]);
+        $this->assertFalse($forced['isError'], $forced['text']);
+        $this->assertTrue($event['files']);
+    }
+
     public function test_an_outdated_page_report_is_ignored(): void
     {
         $this->command('load_scene', ['sceneName' => 'MainScene']);

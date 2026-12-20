@@ -22,6 +22,9 @@ class PropertySchema
          * Drives the inspector's nested object-array editor.
          */
         public readonly ?string $elementType = null,
+        /** The value holds entity ids (#[EntityRef]); an array property several. */
+        public readonly ?bool $entityRef = null,
+        public readonly ?bool $positional = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -37,6 +40,8 @@ class PropertySchema
             'description' => $this->description,
             'range' => $this->range,
             'elementType' => $this->elementType,
+            'entityRef' => $this->entityRef,
+            'positional' => $this->positional,
         ], fn ($v) => $v !== null);
     }
 }

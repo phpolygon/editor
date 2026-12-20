@@ -15,6 +15,9 @@ final class PageState
 
     public ?string $editingPrefab = null;
 
+    /** @var list<string> tool workspace documents with unsaved changes, as "kind:name" */
+    public array $unsavedAssets = [];
+
     /**
      * Counts outside commands that changed a document. A report from a page
      * that has not caught up with the latest one is outdated.

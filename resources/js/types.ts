@@ -12,8 +12,8 @@ export interface EntityNode {
      */
     prefab?: string;
     /**
-     * Live ECS entity id — only present in a running game's world snapshot,
-     * where it is what Transform3D's parent reference resolves against.
+     * The id references point at. In a document only referenced entities carry
+     * one; in a running game's world snapshot every entity does.
      */
     id?: number;
 }
@@ -50,6 +50,10 @@ export interface PropertySchemaDTO {
     nullable?: boolean;
     /** FQCN of the element class for arrays of nested #[Serializable] objects. */
     elementType?: string;
+    /** The value holds entity ids; an array property holds several. */
+    entityRef?: boolean;
+    /** List positions mean something, so an entry is emptied, not removed. */
+    positional?: boolean;
 }
 
 export interface ComponentSchemaDTO {

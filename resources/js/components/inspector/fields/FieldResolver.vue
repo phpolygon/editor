@@ -47,6 +47,11 @@ const fieldProps = computed(() => {
         modelValue: props.value ?? props.schema.default,
     };
 
+    if (props.schema.entityRef) {
+        base.list = props.schema.type === 'array';
+        base.positional = props.schema.positional ?? false;
+    }
+
     // The node-graph editor spans more than its own property (it also sets the
     // sibling `output`), so it needs the owning entity/component to reach them.
     if (props.schema.editorHint === 'nodegraph') {
@@ -62,7 +67,8 @@ const fieldProps = computed(() => {
 });
 
 async function onUpdate(newValue: unknown) {
-    await sceneStore.updateProperty(
+    const write = props.schema.entityRef ? sceneStore.setEntityReference : sceneStore.updateProperty;
+    await write(
         props.entityName,
         props.componentClass,
         props.schema.name,

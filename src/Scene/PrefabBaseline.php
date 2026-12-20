@@ -182,6 +182,10 @@ final class PrefabBaseline
         }
 
         $node = ['name' => $declaration->getName(), 'components' => $components];
+        // Set when the prefab loads a document: its references go by these ids.
+        if ($declaration->getDocument() !== null && $declaration->getSourceId() !== null) {
+            $node = ['id' => $declaration->getSourceId()] + $node;
+        }
 
         $children = [];
         foreach ($declaration->getChildren() as $child) {

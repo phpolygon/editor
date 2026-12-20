@@ -282,8 +282,9 @@ export function getMaterials(): Promise<{ materials: MaterialData[] }> {
 /** Save an authored material (MaterialData) under assets/materials/. */
 export function saveMaterial(
     material: MaterialData,
-): Promise<{ saved: boolean; id: string; path: string; relativePath: string }> {
-    return cmd('save_material', { material });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; id: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_material', { material, expectedRevision });
 }
 
 /** List materials saved to disk (assets/materials/), by id. */
@@ -298,8 +299,9 @@ export function saveShader(
     vertex: string,
     fragment: string,
     graph: unknown,
-): Promise<{ saved: boolean; name: string; vertexPath: string; fragmentPath: string; relativePath: string }> {
-    return cmd('save_shader', { name, vertex, fragment, graph });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; vertexPath: string; fragmentPath: string; relativePath: string; revision?: string }> {
+    return cmd('save_shader', { name, vertex, fragment, graph, expectedRevision });
 }
 
 /** Saved shaders that kept their authoring graph, so they can be reopened. */
@@ -310,6 +312,10 @@ export function listShaderAssets(): Promise<{ shaders: { name: string; path: str
 /** Load a saved shader's authoring graph back into the shader editor. */
 export function loadShaderAsset(name: string): Promise<{ name: string; graph: unknown }> {
     return cmd('load_shader_asset', { name });
+}
+
+export function getAssetRevision(kind: string, name: string): Promise<{ revision: string }> {
+    return cmd('get_asset_revision', { kind, name });
 }
 
 export function assetFileUrl(relativePath: string): string {
@@ -492,7 +498,14 @@ export function createSprite(
 export function savePrefab(
     entityName: string,
     prefabName: string | null = null,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
+): Promise<{
+    saved: boolean;
+    name: string;
+    path: string;
+    relativePath: string;
+    /** References that left the subtree and are empty in the prefab. */
+    unresolvedReferences?: { entity: string; component: string; property: string; target: string | null }[];
+}> {
     return cmd('save_prefab', { entityName, prefabName });
 }
 
@@ -503,6 +516,8 @@ export interface PrefabClassResult {
     namespace: string;
     path: string;
     replaced: boolean;
+    /** References the generated build() cannot express; they are empty in it. */
+    unresolvedReferences?: { entity: string; component: string; property: string }[];
 }
 
 /**
@@ -577,8 +592,9 @@ export function revertPrefabOverride(
 export function saveAudio(
     name: string,
     data: string,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
-    return cmd('save_audio', { name, data });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_audio', { name, data, expectedRevision });
 }
 
 /** Save an imported texture (PNG base64 or data URL) to assets/textures/. The
@@ -662,16 +678,18 @@ export function saveMesh(
     name: string,
     nodes: unknown[],
     output: string,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
-    return cmd('save_mesh', { name, nodes, output });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_mesh', { name, nodes, output, expectedRevision });
 }
 
 /** Save baked raw geometry (vertex-edited or imported) as a mesh asset. */
 export function saveRawMesh(
     name: string,
     raw: RawMeshPayload,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
-    return cmd('save_mesh', { name, raw });
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_mesh', { name, raw, expectedRevision });
 }
 
 export function listMeshAssets(): Promise<{ meshes: { name: string; path: string }[] }> {
@@ -751,8 +769,9 @@ export interface TerrainPayload {
 
 export function saveTerrain(
     terrain: TerrainPayload,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
-    return cmd('save_terrain', terrain as unknown as Record<string, unknown>);
+    expectedRevision?: string,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string; revision?: string }> {
+    return cmd('save_terrain', { ...terrain, expectedRevision });
 }
 
 export function loadTerrain(name: string): Promise<TerrainPayload> {
@@ -843,6 +862,8 @@ export function reportPageState(state: {
     ui: boolean;
     panel: boolean;
     editingPrefab: string | null;
+    /** Tool workspace documents with unsaved changes, as "kind:name". */
+    assets: string[];
 }): Promise<unknown> {
     return post('/ui-state', state);
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PHPolygon\Editor\Inspector;
 
 use PHPolygon\ECS\Attribute\Category;
+use PHPolygon\ECS\Attribute\EntityRef;
 use PHPolygon\ECS\Attribute\Hidden;
 use PHPolygon\ECS\Attribute\Property;
 use PHPolygon\ECS\Attribute\Range;
@@ -85,6 +86,12 @@ class InspectorMetadataExtractor
                 $default = $this->serializeDefault($rawDefault);
             }
 
+            $refAttrs = $prop->getAttributes(EntityRef::class);
+            // A transform's parent and children are the hierarchy, not something to pick.
+            $entityRef = $refAttrs === [] || in_array($prop->getName(), ['parentEntityId', 'childEntityIds'], true)
+                ? null
+                : $refAttrs[0]->newInstance();
+
             $properties[] = new PropertySchema(
                 name: $prop->getName(),
                 displayName: $propertyAttr->name ?? $prop->getName(),
@@ -97,6 +104,8 @@ class InspectorMetadataExtractor
                 // #[Property(type: Feature::class)] on an array property → the
                 // element class, so the inspector can render a nested editor.
                 elementType: $propertyAttr->type,
+                entityRef: $entityRef === null ? null : true,
+                positional: $entityRef?->positional ? true : null,
             );
         }
 

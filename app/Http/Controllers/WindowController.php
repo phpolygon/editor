@@ -56,7 +56,7 @@ class WindowController extends Controller
         $context = app(EditorContext::class);
         $refusal = $tool === 'editor_open_project'
             ? $guard->refuseProjectSwitch($context, (string) ($arguments['dir'] ?? ''), (bool) ($arguments['discardUnsaved'] ?? false))
-            : $guard->refuseCommand($context, $command, ($commandArgs['discardUnsaved'] ?? false) === true);
+            : $guard->refuseCommand($context, $command, ($commandArgs['discardUnsaved'] ?? false) === true, $commandArgs);
         if ($refusal !== null) {
             return $this->answer(ToolResponse::error($refusal));
         }
@@ -138,6 +138,7 @@ class WindowController extends Controller
         foreach (DocumentState::KINDS as $kind) {
             $page->markUnsaved($kind, $request->boolean($kind));
         }
+        $page->unsavedAssets = array_values(array_filter((array) $request->input('assets', []), 'is_string'));
         $prefab = $request->input('editingPrefab');
         $page->editingPrefab = is_string($prefab) && $prefab !== '' ? $prefab : null;
 

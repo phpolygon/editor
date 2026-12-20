@@ -31,15 +31,16 @@ use PHPolygon\Editor\Command\DuplicateEntityCommand;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\Command\EvaluateProceduralMeshCommand;
 use PHPolygon\Editor\Command\ExpandSceneCommand;
+use PHPolygon\Editor\Command\GetAssetRevisionCommand;
 use PHPolygon\Editor\Command\GetComponentSchemaCommand;
 use PHPolygon\Editor\Command\GetEntitiesCommand;
 use PHPolygon\Editor\Command\GetEntityHierarchyCommand;
-use PHPolygon\Editor\Command\GetSceneInstancesCommand;
 use PHPolygon\Editor\Command\GetMaterialCommand;
 use PHPolygon\Editor\Command\GetMaterialsCommand;
 use PHPolygon\Editor\Command\GetMeshCommand;
 use PHPolygon\Editor\Command\GetMeshesCommand;
 use PHPolygon\Editor\Command\GetPrefabBaselineCommand;
+use PHPolygon\Editor\Command\GetSceneInstancesCommand;
 use PHPolygon\Editor\Command\ImportGltfSceneCommand;
 use PHPolygon\Editor\Command\InstallProjectDependenciesCommand;
 use PHPolygon\Editor\Command\ListCodePrefabsCommand;
@@ -285,6 +286,7 @@ class EditorServiceProvider extends ServiceProvider
 
             // Textures (baked out during mesh import)
             $bus->register('save_texture', SaveTextureCommand::class);
+            $bus->register('get_asset_revision', GetAssetRevisionCommand::class);
 
             // Mesh assets (mesh editor)
             $bus->register('save_mesh', SaveMeshCommand::class);

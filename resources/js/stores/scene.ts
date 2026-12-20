@@ -567,6 +567,21 @@ export const useSceneStore = defineStore('scene', () => {
     }
 
     /**
+     * Point a reference property at entities, named by the caller. The backend
+     * turns the names into ids, so the result is read back.
+     */
+    async function setEntityReference(
+        entityName: string,
+        component: string,
+        property: string,
+        value: unknown,
+    ) {
+        await commands.updateProperty(entityName, component, property, value);
+        await refreshHierarchy();
+        dirty.value = true;
+    }
+
+    /**
      * Write several properties as ONE undoable step — what a gizmo drag needs,
      * since position/rotation/scale change together and per-property commands
      * would make a single ctrl+Z undo only part of the drag.
@@ -654,6 +669,7 @@ export const useSceneStore = defineStore('scene', () => {
         removeComponent,
         updateProperty,
         updateProperties,
+        setEntityReference,
         renameEntity,
         reparentEntity,
         undoAction,

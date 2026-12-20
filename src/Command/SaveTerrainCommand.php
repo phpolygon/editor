@@ -7,6 +7,7 @@ namespace PHPolygon\Editor\Command;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Support\AssetRevision;
 use PHPolygon\Editor\Terrain\TerrainAssetStore;
 use PHPolygon\Editor\Terrain\TerrainDocument;
 use RuntimeException;
@@ -35,6 +36,7 @@ use RuntimeException;
 #[Arg('layers', 'array')]
 #[Arg('splat', 'string', default: '', description: 'Base64 weights, one byte per sample and layer')]
 #[Arg('scatter', 'array')]
+#[Arg('expectedRevision', 'string', description: 'Refuse when the file no longer has this revision (get_asset_revision)')]
 class SaveTerrainCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */
@@ -50,6 +52,8 @@ class SaveTerrainCommand implements CommandInterface
         $store = new TerrainAssetStore($context);
         $sanitized = $store->sanitizeName($name);
 
+        AssetRevision::assertExpected($context, 'terrain', $sanitized, $this->args['expectedRevision'] ?? null);
+
         // Parsing before writing means a malformed payload is rejected instead
         // of overwriting a good asset with something that will not load back.
         $document = TerrainDocument::fromArray(
@@ -61,6 +65,7 @@ class SaveTerrainCommand implements CommandInterface
 
         return [
             'saved' => true,
+            'revision' => AssetRevision::of($context, 'terrain', $sanitized),
             'name' => $sanitized,
             'path' => $path,
             'relativePath' => $store->relativePath($sanitized),

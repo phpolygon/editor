@@ -24,7 +24,7 @@ use RuntimeException;
  *                    properties: { <name>: <value>, ... } }, ... ] }
  */
 #[CommandInfo('component', 'Set several properties across entities as one undo step.')]
-#[Arg('edits', 'array', required: true, description: '[{entity, component, properties: {name: value}}]')]
+#[Arg('edits', 'array', required: true, description: '[{entity, component, properties: {name: value}}]; an entity reference takes the target name or id')]
 class UpdatePropertiesCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

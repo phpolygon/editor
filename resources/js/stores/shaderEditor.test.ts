@@ -80,6 +80,7 @@ describe('useShaderEditorStore — entity round trip', () => {
     it('applyToEntity saves the shader and repoints the material', async () => {
         mocks.getMaterial.mockResolvedValue({ id: 'sea', shader: 'default', roughness: 0.2 });
         mocks.saveShader.mockResolvedValue({ saved: true, name: 'sea_shader', relativePath: 'shaders/sea_shader.frag.glsl' });
+        mocks.saveMaterial.mockResolvedValue({ saved: true, id: 'sea' });
 
         const store = useShaderEditorStore();
         await store.openForEntity(TARGET);
@@ -88,6 +89,7 @@ describe('useShaderEditorStore — entity round trip', () => {
         expect(result).toEqual({ shader: 'sea_shader', materialId: 'sea' });
         expect(mocks.saveMaterial).toHaveBeenCalledWith(
             expect.objectContaining({ id: 'sea', shader: 'sea_shader', roughness: 0.2 }),
+            undefined,
         );
         expect(invalidate).toHaveBeenCalledWith('sea');
         expect(mocks.getEntityHierarchy).toHaveBeenCalled();
