@@ -172,8 +172,6 @@ final class PrefabClassGenerator
             $lines[] = $indent.'    ->with('.$this->renderComponent($component).')';
         }
 
-        array_push($lines, ...$this->renderFlags($entity, $indent));
-
         foreach ($this->childrenOf($entity) as $child) {
             foreach ($this->renderChild($child, 1) as $line) {
                 $lines[] = $line;

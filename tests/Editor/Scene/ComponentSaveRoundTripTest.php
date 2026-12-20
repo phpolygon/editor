@@ -104,14 +104,11 @@ class ComponentSaveRoundTripTest extends TestCase
     #[DataProvider('components')]
     public function test_a_prefab_class_keeps_every_value(string $class): void
     {
-        if ($class === Transform3D::class) {
-            $this->markTestSkipped('The root transform is the instance placement, not prefab data.');
-        }
-
         foreach ([$this->defaults($class), $this->nonDefaults($class)] as $data) {
             $name = 'RoundTripPrefab'.(++self::$sequence);
             $source = (new PrefabClassGenerator)->generate(
-                ['name' => 'Thing', 'components' => [$data]],
+                // On a child: the root's Transform3D is the instance's placement.
+                ['name' => 'Thing', 'components' => [], 'children' => [['name' => 'Part', 'components' => [$data]]]],
                 'PHPolygon\\Editor\\Tests\\Generated',
                 $name,
             );
@@ -126,7 +123,7 @@ class ComponentSaveRoundTripTest extends TestCase
                 $builder = new SceneBuilder;
                 $builder->prefabInstance(new $fqcn, 'Thing');
                 $built = null;
-                foreach ($builder->getDeclarations()[0]->getComponents() as $component) {
+                foreach ($builder->getDeclarations()[0]->getChildren()[0]->getComponents() as $component) {
                     if ($component instanceof $class) {
                         $built = (new AttributeSerializer)->toArray($component);
                     }
@@ -191,6 +188,29 @@ class ComponentSaveRoundTripTest extends TestCase
             ['lost' => [], 'changed' => []],
             SceneRoundTripCheck::check($data, (string) file_get_contents($path), $transpiler),
         );
+    }
+
+    public function test_a_tagged_persistent_child_is_saved_or_refused_never_dropped(): void
+    {
+        $context = $this->context(['name' => 'flags', 'entities' => [[
+            'name' => 'Root',
+            'components' => [],
+            'children' => [['name' => 'Leaf', 'persistent' => true, 'tags' => ['a'], 'components' => []]],
+        ]]]);
+
+        try {
+            $saved = (new SaveSceneCommand)->execute($context);
+        } catch (RuntimeException $e) {
+            // Engine 0.178.0 writes neither for a child.
+            $this->assertStringContainsString('Leaf · tags', $e->getMessage());
+            $this->assertFileDoesNotExist($this->projectDir.'/scenes/Flags.php');
+
+            return;
+        }
+
+        $code = (string) file_get_contents($saved['saved']);
+        $this->assertStringContainsString("->tag('a')", $code);
+        $this->assertStringContainsString('->persist()', $code);
     }
 
     public function test_the_check_reports_a_value_the_file_does_not_carry(): void

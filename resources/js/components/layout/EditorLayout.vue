@@ -38,8 +38,9 @@ useKeyboardShortcuts({
             const warning = await sceneStore.save();
             if (warning) addToast(warning, 'error');
             else addToast('Scene saved', 'success');
-        } catch {
-            addToast('Save failed', 'error');
+        } catch (e: any) {
+            // The server says why a scene was not saved; do not swallow it.
+            addToast(e?.message ?? 'Save failed', 'error');
         }
     },
     'ctrl+z': () => sceneStore.undoAction(),

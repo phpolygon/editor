@@ -42,8 +42,10 @@ below describe the state before the fix.
 - The prefab class generator is fixed and needs no engine release.
 - The engine fix is on `fix/scene-codegen-roundtrip` in the engine repository (not released). With it, the same
   scenes save completely; the editor needs no change.
-- Also found and fixed: a prefab instance without a stored position was saved as a scene that does not load
-  (missing `use` of `Vec3`), and tags and persistence of child entities were dropped.
+- With 0.178.0 a scene with a tagged or persistent **child** entity is refused too: that engine writes neither for
+  children, so the old editor dropped them silently. Fixed by the same engine branch.
+- Also found: a prefab instance without a stored position was saved as a scene that does not load (missing `use`
+  of `Vec3`; the editor now fills the position in).
 
 - `RouteFollower.points` and `SignalTrack.points`: the generated scene and prefab class pass the stored flat floats
   to a constructor that expects `list<Vec3>`. The file loads with PHP warnings and every point is lost. The save
