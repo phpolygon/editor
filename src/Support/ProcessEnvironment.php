@@ -34,5 +34,14 @@ final class ProcessEnvironment
             putenv("TEMP={$tempDir}");
             putenv("TMP={$tempDir}");
         }
+
+        // Symfony Process hands a child only the variables that are also in
+        // $_SERVER, which in a web request holds few of them.
+        foreach ([...self::PASSTHROUGH, 'PATH', 'PATHEXT'] as $name) {
+            $value = getenv($name);
+            if ($value !== false) {
+                $_SERVER[$name] ??= $value;
+            }
+        }
     }
 }
