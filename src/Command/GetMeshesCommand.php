@@ -29,6 +29,21 @@ class GetMeshesCommand implements CommandInterface
     /** @return array{meshes: list<array<string, mixed>>} */
     public function execute(EditorContext $context): array
     {
+        $ids = is_array($this->args['ids'] ?? null)
+            ? array_values(array_filter($this->args['ids'], is_string(...)))
+            : null;
+        $byId = $ids === null ? $this->all($context) : $this->some($context, $ids);
+
+        if (($this->args['encoding'] ?? null) === 'base64') {
+            $byId = array_map(self::packed(...), $byId);
+        }
+
+        return ['meshes' => array_values($byId)];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function all(EditorContext $context): array
+    {
         $byId = [];
 
         // Lowest priority: raw meshes authored/imported on disk (durable across
@@ -52,14 +67,32 @@ class GetMeshesCommand implements CommandInterface
             }
         }
 
-        if (is_array($ids = $this->args['ids'] ?? null)) {
-            $byId = array_intersect_key($byId, array_flip(array_filter($ids, is_string(...))));
-        }
-        if (($this->args['encoding'] ?? null) === 'base64') {
-            $byId = array_map(self::packed(...), $byId);
+        return $byId;
+    }
+
+    /**
+     * The same precedence, reading only the meshes asked for: a game's cache
+     * holds thousands.
+     *
+     * @param  list<string>  $ids
+     * @return array<string, array<string, mixed>>
+     */
+    private function some(EditorContext $context, array $ids): array
+    {
+        $byId = [];
+        $raw = null;
+        foreach ($ids as $id) {
+            $live = MeshRegistry::get($id);
+            $mesh = $live !== null
+                ? ProjectAssetCache::meshToArray($id, $live, MeshRegistry::version($id))
+                : ProjectAssetCache::mesh($context->projectDir, $id)
+                    ?? ($raw ??= RawMeshAssets::all($context->getAssetsDir()))[$id] ?? null;
+            if ($mesh !== null) {
+                $byId[$id] = $mesh;
+            }
         }
 
-        return ['meshes' => array_values($byId)];
+        return $byId;
     }
 
     /**
