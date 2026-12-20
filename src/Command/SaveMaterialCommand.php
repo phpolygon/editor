@@ -8,7 +8,9 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
+use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
+use PHPolygon\Rendering\MaterialRegistry;
 use RuntimeException;
 
 /**
@@ -52,8 +54,20 @@ class SaveMaterialCommand implements CommandInterface
         $filePath = Path::join($dir, $sanitized.'.material.json');
         $relativePath = self::MATERIALS_SUBDIR.'/'.$sanitized.'.material.json';
 
-        $json = json_encode($material, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if ($json === false || file_put_contents($filePath, $json) === false) {
+        // A caller rarely knows every property of a material: what it does not
+        // send keeps the value it has, including properties the editor has
+        // never heard of.
+        $original = is_file($filePath) ? (string) file_get_contents($filePath) : null;
+        $onDisk = $original === null ? null : json_decode($original, true);
+        if ($original !== null && ! is_array($onDisk)) {
+            throw new RuntimeException("{$relativePath} is not valid JSON; it was left unchanged.");
+        }
+        $registered = MaterialRegistry::get($sanitized);
+        $known = ProjectAssetCache::material($context->projectDir, $sanitized)
+            ?? ($registered === null ? [] : ProjectAssetCache::materialToArray($sanitized, $registered));
+        $material = array_replace($known, $onDisk ?? [], $material);
+
+        if (file_put_contents($filePath, JsonFile::encode($material, $original)) === false) {
             throw new RuntimeException("Failed to write material file: {$filePath}");
         }
 

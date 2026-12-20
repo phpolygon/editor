@@ -6,7 +6,6 @@ namespace PHPolygon\Editor\Project;
 
 use PHPolygon\Geometry\MeshData;
 use PHPolygon\Geometry\MeshRegistry;
-use PHPolygon\Rendering\Color;
 use PHPolygon\Rendering\Material;
 use PHPolygon\Rendering\MaterialRegistry;
 
@@ -142,27 +141,29 @@ final class ProjectAssetCache
         return self::readAll($projectDir, 'materials');
     }
 
-    /** @return array{id: string, albedo: array{r:float,g:float,b:float,a:float}, roughness: float, metallic: float, emission: array{r:float,g:float,b:float,a:float}, alpha: float, shader: string, albedoTexture: ?string, clearcoat: float, clearcoatRoughness: float, normalIntensity: float, useEnvironmentMap: bool, normalPattern: string, surfacePattern: string} */
+    /**
+     * Every property of the material, so that nothing is lost when the editor
+     * hands it back to be saved. Reflected rather than listed: the engine adds
+     * properties with almost every release.
+     *
+     * @return array<string, mixed>
+     */
     public static function materialToArray(string $id, Material $material): array
     {
-        $color = static fn (Color $c): array => ['r' => $c->r, 'g' => $c->g, 'b' => $c->b, 'a' => $c->a];
+        return ['id' => $id] + self::plain($material);
+    }
 
-        return [
-            'id' => $id,
-            'albedo' => $color($material->albedo),
-            'roughness' => $material->roughness,
-            'metallic' => $material->metallic,
-            'emission' => $color($material->emission),
-            'alpha' => $material->alpha,
-            'shader' => $material->shader,
-            'albedoTexture' => $material->albedoTexture,
-            'clearcoat' => $material->clearcoat,
-            'clearcoatRoughness' => $material->clearcoatRoughness,
-            'normalIntensity' => $material->normalIntensity,
-            'useEnvironmentMap' => $material->useEnvironmentMap,
-            'normalPattern' => $material->normalPattern,
-            'surfacePattern' => $material->surfacePattern,
-        ];
+    /** Objects as maps of their public properties, enums as their values. */
+    private static function plain(mixed $value): mixed
+    {
+        if ($value instanceof \UnitEnum) {
+            return $value instanceof \BackedEnum ? $value->value : $value->name;
+        }
+        if (is_object($value)) {
+            $value = get_object_vars($value);
+        }
+
+        return is_array($value) ? array_map(self::plain(...), $value) : $value;
     }
 
     /** @return array<string, mixed> */
