@@ -81,12 +81,21 @@ class EditorApiController extends Controller
         return response()->json(['ok' => true, 'data' => ['recent' => $recent->prune()]]);
     }
 
+    /**
+     * Built by the container so it gets the bound client of a desktop driver; Dialog::new() in released
+     * nativephp/desktop creates its own Electron client.
+     */
+    private function dialog(): Dialog
+    {
+        return app(Dialog::class);
+    }
+
     public function openProjectDialog(
         ProjectLoader $loader,
         RecentProjects $recent,
     ): JsonResponse {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Open PHPolygon Project')
                 ->folders()
                 ->button('Open')
@@ -127,7 +136,7 @@ class EditorApiController extends Controller
         RecentProjects $recent,
     ): JsonResponse {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Import PHPolygon Project')
                 ->folders()
                 ->button('Import')
@@ -158,7 +167,7 @@ class EditorApiController extends Controller
     public function pickFolder(): JsonResponse
     {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Select folder for the new project')
                 ->folders()
                 ->button('Select')
@@ -310,7 +319,7 @@ class EditorApiController extends Controller
     {
         try {
             $assetsDir = $context->getAssetsDir();
-            $path = Dialog::new()
+            $path = $this->dialog()
                 ->title('Select Asset')
                 ->files()
                 ->defaultPath($assetsDir)
