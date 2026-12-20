@@ -85,7 +85,11 @@ class CreatePrefabClassCommand implements CommandInterface
             ? trim($this->args['namespace'], '\\')
             : rtrim($rootNamespace, '\\').'\\'.PrefabClassFile::SUBNAMESPACE;
 
-        [$entity, $unresolved] = PrefabReferences::prepare($doc->getEntities(), $entity);
+        [$entity, $unresolved] = PrefabReferences::prepare(
+            $doc->getEntities(),
+            $entity,
+            PrefabReferences::reachesRoot($context->projectDir),
+        );
 
         $source = (new PrefabClassGenerator)->generate($entity, $namespace, $className);
 

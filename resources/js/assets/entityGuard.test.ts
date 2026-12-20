@@ -10,6 +10,9 @@ vi.mock('@/bridge/commands', () => ({
     listMaterialAssets: vi.fn(),
     updateProperty: vi.fn(),
     getEntityHierarchy: vi.fn(),
+    saveTerrain: vi.fn(),
+    listTerrainAssets: vi.fn(),
+    updateProperties: vi.fn(),
 }));
 
 vi.mock('@/three/materialCache', () => ({ invalidateMaterial: vi.fn(), preloadMaterials: vi.fn() }));
@@ -22,6 +25,7 @@ import * as commands from '@/bridge/commands';
 import { ApiError } from '@/bridge/api';
 import { useMaterialEditorStore } from '@/stores/materialEditor';
 import { useAudioEditorStore } from '@/stores/audioEditor';
+import { useTerrainEditorStore } from '@/stores/terrainEditor';
 import { defaultMaterial } from '@/material/presets';
 
 const mocks = commands as unknown as Record<string, Mock>;
@@ -74,6 +78,35 @@ describe('Apply to Entity', () => {
 
         expect(confirm).toHaveBeenCalledTimes(1);
         expect(mocks.updateProperty).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Apply to Entity from the terrain workspace', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        for (const fn of Object.values(mocks)) fn.mockReset();
+        confirm.mockReset();
+    });
+
+    it('writes neither the asset nor the entity when the overwrite is declined', async () => {
+        mocks.getComponentRevision.mockResolvedValueOnce({ revision: 'c1' }).mockResolvedValue({ revision: 'c2' });
+        confirm.mockResolvedValue(false);
+        const store = useTerrainEditorStore();
+        await store.openForEntity({
+            entity: 'Island',
+            componentClass: 'Terrain',
+            colliderComponentClass: 'HeightmapCollider3D',
+            scatterComponentClass: null,
+            assetName: '',
+            scatterSets: [],
+            component: { _class: 'Terrain', properties: { gridWidth: 9, gridDepth: 9, sizeX: 64, sizeZ: 64 } },
+        });
+
+        await expect(store.applyToEntity()).rejects.toThrow(/Not applied/);
+
+        expect(mocks.getComponentRevision).toHaveBeenCalledWith('Island', { Terrain: null, HeightmapCollider3D: null });
+        expect(mocks.saveTerrain).not.toHaveBeenCalled();
+        expect(mocks.updateProperties).not.toHaveBeenCalled();
     });
 });
 

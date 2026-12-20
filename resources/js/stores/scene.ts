@@ -460,14 +460,18 @@ export const useSceneStore = defineStore('scene', () => {
         if (!root) throw new Error('The prefab has no root entity to save.');
 
         const parts = prefabClass.split('\\');
-        await commands.createPrefabClass(root.name, {
+        const result = await commands.createPrefabClass(root.name, {
             className: parts[parts.length - 1],
             // The open session already established this file is ours to write;
             // refusing here would strand the user with unsaved edits.
             overwrite: true,
         });
         dirty.value = false;
-        return null;
+
+        const cleared = result?.unresolvedReferences ?? [];
+        if (cleared.length === 0) return null;
+        const where = cleared.map((r) => `${r.entity}.${r.property}`).join(', ');
+        return `The prefab cannot hold these references, they are empty in the class: ${where}`;
     }
 
     /**

@@ -107,7 +107,7 @@ class ReferenceGapsTest extends TestCase
         foreach (array_chunk($ids, 4) as [$machine, $lever, $lamp, $stray]) {
             $this->assertSame($lever, $sources[$lamp]);
             $this->assertNull($sources[$stray]);
-            if (PrefabReferences::reachesRoot()) {
+            if (PrefabReferences::reachesRoot($this->projectDir)) {
                 $this->assertSame($lever, $sources[$machine]);
                 $this->assertSame($machine, $sources[$lever]);
             } else {
@@ -115,8 +115,20 @@ class ReferenceGapsTest extends TestCase
                 $this->assertNull($sources[$lever]);
             }
         }
-        $this->assertSame(PrefabReferences::reachesRoot() ? ['Stray'] : ['Machine', 'Lever', 'Stray'], $cleared);
+        $this->assertSame(PrefabReferences::reachesRoot($this->projectDir) ? ['Stray'] : ['Machine', 'Lever', 'Stray'], $cleared);
         $this->assertNotNull($first);
+    }
+
+    public function test_the_projects_engine_decides_what_the_class_may_express(): void
+    {
+        $scene = $this->projectDir.'/vendor/phpolygon/phpolygon/src/Scene';
+        mkdir($scene, 0o755, true);
+
+        file_put_contents($scene.'/EntityDeclaration.php', '<?php // an older engine');
+        $this->assertFalse(PrefabReferences::reachesRoot($this->projectDir));
+
+        file_put_contents($scene.'/EntityDeclaration.php', '<?php function getPrefabSourceId() {}');
+        $this->assertTrue(PrefabReferences::reachesRoot($this->projectDir));
     }
 
     public function test_opening_and_saving_the_prefab_again_changes_nothing(): void
@@ -156,7 +168,7 @@ class ReferenceGapsTest extends TestCase
         $flat = PrefabFlattener::flatten([['id' => 9, 'name' => 'A', 'prefab' => $result['class'], 'components' => []]]);
         [$lever, $lamp] = $flat['entities'][0]['children'];
         $this->assertSame($lever['id'], $lamp['components'][0]['source']);
-        if (PrefabReferences::reachesRoot()) {
+        if (PrefabReferences::reachesRoot($this->projectDir)) {
             $this->assertSame(9, $lever['components'][0]['source']);
         }
     }

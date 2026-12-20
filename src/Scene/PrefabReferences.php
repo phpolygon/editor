@@ -23,10 +23,17 @@ final class PrefabReferences
      * Whether the engine resolves references from and to the entity `build()`
      * returns. Older ones hand it over to the placing document, where only its
      * parts can still refer to each other.
+     *
+     * The generated class runs in the game, so the project's installed engine
+     * answers; the editor's own one only for a project without one.
      */
-    public static function reachesRoot(): bool
+    public static function reachesRoot(string $projectDir): bool
     {
-        return method_exists(EntityDeclaration::class, 'getPrefabSourceId');
+        $installed = $projectDir.'/vendor/phpolygon/phpolygon/src/Scene/EntityDeclaration.php';
+
+        return is_file($installed)
+            ? str_contains((string) file_get_contents($installed), 'function getPrefabSourceId')
+            : method_exists(EntityDeclaration::class, 'getPrefabSourceId');
     }
 
     /**
@@ -36,7 +43,7 @@ final class PrefabReferences
      *                                                                                                             the subtree with `_sourceId` on every
      *                                                                                                             entity referred to, and what was cleared
      */
-    public static function prepare(array $document, array $root): array
+    public static function prepare(array $document, array $root, bool $reachesRoot): array
     {
         // Over the whole document: `entity_<n>` names and ids claimed twice only show there.
         $ids = EntityLinks::idsByName($document);
@@ -49,8 +56,6 @@ final class PrefabReferences
         }
         $rootName = (string) ($root['name'] ?? '');
         $rootId = $ids[$rootName] ?? null;
-        $reachesRoot = self::reachesRoot();
-
         $root = self::dropNesting($root, $inside);
 
         $unresolved = [];
