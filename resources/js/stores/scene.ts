@@ -56,6 +56,18 @@ function normaliseEntities(nodes: EntityNode[] | undefined): EntityNode[] {
     }));
 }
 
+/** The meshes the entities' renderers name. */
+function meshIds(nodes: EntityNode[] | undefined, found = new Set<string>()): string[] {
+    for (const node of nodes ?? []) {
+        for (const component of node.components ?? []) {
+            const id = component.properties?.meshId;
+            if (typeof id === 'string' && id !== '') found.add(id);
+        }
+        meshIds(node.children, found);
+    }
+    return [...found];
+}
+
 function modeStorageKey(sceneName: string): string {
     return `phpolygon-editor:scene-mode:${sceneName}`;
 }
@@ -157,7 +169,7 @@ export const useSceneStore = defineStore('scene', () => {
             // serialise hundreds of round-trips into ~tens of seconds.
             totalEntities.value = data.truncated ? (data.entityCount ?? 0) : null;
             instances.value = null;
-            if (totalEntities.value === null) await preloadAssets();
+            if (totalEntities.value === null) await preloadAssets(data.entities);
             clearPrefabState(); // loading a scene leaves prefab editing behind
             sourceName.value = sceneName; // the file basename we loaded from
             name.value = data.name;
@@ -184,10 +196,10 @@ export const useSceneStore = defineStore('scene', () => {
      * populate the viewport caches. Best-effort: on failure the viewport falls
      * back to lazy per-entity fetches.
      */
-    async function preloadAssets() {
+    async function preloadAssets(nodes: EntityNode[] = viewEntities.value) {
         try {
             const [meshes, materials] = await Promise.all([
-                commands.getMeshes(),
+                commands.getMeshes(meshIds(nodes)),
                 commands.getMaterials(),
             ]);
             preloadMeshes(meshes.meshes ?? []);
@@ -208,7 +220,7 @@ export const useSceneStore = defineStore('scene', () => {
         try {
             const { groups } = await commands.getSceneInstances();
             const [meshes, materials] = await Promise.all([
-                commands.getPackedMeshes([...new Set(groups.map((g) => g.meshId))]),
+                commands.getMeshes([...new Set(groups.map((g) => g.meshId))]),
                 commands.getMaterials(),
             ]);
             preloadMeshes(meshes.meshes ?? []);
@@ -345,7 +357,7 @@ export const useSceneStore = defineStore('scene', () => {
         }
         totalEntities.value = doc.truncated ? (doc.entityCount ?? 0) : null;
         if (info.replaced || totalEntities.value === null) instances.value = null;
-        if (totalEntities.value === null) await preloadAssets();
+        if (totalEntities.value === null) await preloadAssets(doc.entities);
         if (info.replaced) {
             const back = editingPrefab.value ? prefabReturnScene.value : sourceName.value;
             clearPrefabState();

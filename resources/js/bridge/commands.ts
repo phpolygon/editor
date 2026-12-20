@@ -53,11 +53,6 @@ export function getSceneInstances(): Promise<{ groups: SceneInstanceGroup[] }> {
     return cmd<{ groups: SceneInstanceGroup[] }>('get_scene_instances', {});
 }
 
-/** Only the given meshes, with their arrays packed as base64. */
-export function getPackedMeshes(ids: string[]): Promise<{ meshes: MeshData[] }> {
-    return cmd<{ meshes: MeshData[] }>('get_meshes', { ids, encoding: 'base64' });
-}
-
 export interface SaveSceneResult {
     saved: boolean | string;
     format?: 'php' | 'json';
@@ -265,8 +260,10 @@ export function getMesh(id: string): Promise<MeshData> {
 /** Every mesh in one response — preload the whole viewport with one request
  * instead of one get_mesh per unique mesh (the single-threaded dev server
  * serialises per-mesh round-trips into seconds for a big scene). */
-export function getMeshes(): Promise<{ meshes: MeshData[] }> {
-    return cmd<{ meshes: MeshData[] }>('get_meshes');
+export function getMeshes(ids?: string[]): Promise<{ meshes: MeshData[] }> {
+    // With ids: only those meshes, their arrays packed as base64 (a game's
+    // whole mesh cache can be hundreds of megabytes of JSON).
+    return cmd<{ meshes: MeshData[] }>('get_meshes', ids ? { ids, encoding: 'base64' } : {});
 }
 
 export function listMaterials(): Promise<{ materials: string[] }> {

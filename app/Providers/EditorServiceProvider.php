@@ -6,6 +6,7 @@ use App\Mcp\Window\VioWindowGateway;
 use App\Mcp\Window\WindowGateway;
 use App\Mcp\Window\WindowRouter;
 use App\Services\IsolatedCommandRunner;
+use App\Services\SessionDocument;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
 use PHPolygon\Editor\Command\AddComponentCommand;
@@ -192,18 +193,9 @@ class EditorServiceProvider extends ServiceProvider
             // Session-backed persistence so the active scene survives
             // between stateless HTTP requests (NativePHP keeps the process
             // alive and would not need this).
-            $ctx->loadDocumentArray = static function (): ?array {
-                $stored = session('editor_active_document');
-
-                return is_array($stored) ? $stored : null;
-            };
-            $ctx->persistDocumentArray = static function (?array $data): void {
-                if ($data === null) {
-                    session()->forget('editor_active_document');
-                } else {
-                    session(['editor_active_document' => $data]);
-                }
-            };
+            $documents = $app->make(SessionDocument::class);
+            $ctx->loadDocumentArray = $documents->load(...);
+            $ctx->persistDocumentArray = $documents->store(...);
 
             // Same session-backed persistence for the active UI layout.
             $ctx->loadWidgetArray = static function (): ?array {
