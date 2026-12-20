@@ -34,26 +34,32 @@ New components by category:
 
 ### 1. Saving can destroy or break a scene (verified) — S to M, engine first
 
+**Do not save a real project's scene that uses `RouteFollower`, `SignalTrack` or `TransportRun` from this editor
+until this is fixed.** Such a scene can now be opened, and saving rewrites it broken. Not fixed on this branch.
+
 - `RouteFollower.points` and `SignalTrack.points`: the generated scene and prefab class pass the stored flat floats
   to a constructor that expects `list<Vec3>`. The file loads with PHP warnings and every point is lost. The save
   command reports nothing.
 - `TransportRun`: the generated **scene** passes the stored arrays to `?TransportEquipment` parameters. Loading
-  throws a `TypeError`, even for a freshly added component with default values. The prefab class is fine.
-- `Billboard.mode` and `Camera3DComponent.projectionType` are dropped by the editor's **prefab class** generator
-  (non-backed enums; `PrefabClassGenerator::renderEnum`). This already happens on 0.39.1.
+  throws a `TypeError`, even for a freshly added component with default values. The **prefab class** loads but
+  drops `manual` and `machine` when they hold values.
+- `Billboard.mode` and `Camera3DComponent.projectionType` are dropped by the editor's prefab class generator:
+  both are non-backed enums, which `PrefabClassGenerator::renderEnum` skips. This already happens on 0.39.1.
 - Editor lacks: nothing detects these; `DroppedPropertyDetector` only knows the empty-constructor case.
-- Depends on: a fix in the engine's `PhpCodeGenerator` (new engine release) for the first two; the enum fix is in
-  the editor. A save-time round-trip check would catch this whole class of bug.
+- Depends on: the engine's `PhpCodeGenerator` for the scene path (new engine release) and the editor's
+  `PrefabClassGenerator::constructorArgs` for the prefab path. A save-time round-trip check in the editor would
+  catch this whole class of bug.
 
-The other 104 serializable components keep their values with valid data on both paths.
+The other 103 serializable components came back unchanged on both paths. Array properties other than the two
+point lists were only tested with defaults and with a list of two strings, not with realistic content.
 
 ### 2. Inspector field types — M, editor only
 
 - 81 properties that are not strings get `StringField`: 34 arrays, 22 enums, 19 `Vec3` without an editor hint,
   3 `Color`, 2 `Rect`, 1 `Quaternion`. Cause: the resolver matches `Vec3`/`Color`/`Quaternion` by short name while
   the schema carries the fully qualified class name, and there is no enum, rect or list editor.
-- Read, not run: typing into such a field sends a string for an array or object property, which would break the
-  saved scene.
+- Read, not run (`FieldResolver.vue` passes the value and the schema through unchanged): typing into such a field
+  sends a string for an array or object property, which would break the saved scene.
 - Lacks: enum dropdown (the schema has to send the cases), FQCN matching, rect editor, point-list editor,
   read-only fallback for unknown types.
 - Depends on: nothing. Point-list editing pays off most together with viewport gizmos (item 9).
@@ -64,7 +70,9 @@ The other 104 serializable components keep their values with valid data on both 
   CLI `speech:setup`, `speech:sync`, `speech:design`; `Audio/Dsp/Voice` (voice chain, vocoder, pitch, matching).
 - Editor lacks: everything. The audio workspace only has the sfxr/wave synthesizer.
 - Depends on: Python or Docker on the machine. A plan exists (`SPEECH-SYNTHESIZER-PLAN.md`, not committed,
-  in the main checkout).
+  in the main checkout); its engine column describes v0.61.2 and is out of date. Checked by name search in 0.178:
+  its phase E1 (model parameters with `parameterSchema()`) is there; no `SpeechSession` (E2), no `pronunciation` or
+  `closeSentences` (E3), no `VoiceProfile::schema()` (E4).
 
 ### 4. Mesh animation — L
 
@@ -127,16 +135,20 @@ The other 104 serializable components keep their values with valid data on both 
 
 - Locale tools (`LocaleMatcher`), input map and rebinding editor, camera flight and timeline beats, audio export as
   OGG/Opus/FLAC (engine `Audio/Codec`; the editor writes WAV only), terrain `CoastField`.
-- The build UI and CLI still offer PHP 8.4, which the engine (`>=8.5`) cannot use.
+- The build UI (and the engine CLI) still offer PHP 8.4 although the engine requires `>=8.5`.
 
 ## Packaging and runtime notes
 
 - A packaged Electron build ships `nativephp/php-bin` (8.5.6, NTS, **no vio, no parallel**). Editing works
   without vio (PHPUnit passes that way), but Play and the helper commands run on that binary (`PHP_BINARY`), so a
-  game cannot open a window from the packaged editor. `php-bin-vio/bin/php.exe` (8.5.5 ZTS, vio 2.50.1) via
-  `NATIVEPHP_PHP_BINARY_PATH=php-bin-vio/` avoids this. The engine already required `ext-vio` in 0.39.1.
+  game cannot open a window from the packaged editor. Scene and prefab round trips also ran on this binary with
+  the same result as on the development PHP. `php-bin-vio/bin/php.exe` (8.5.5 ZTS, vio 2.50.1) via
+  `NATIVEPHP_PHP_BINARY_PATH=php-bin-vio/` avoids this (the highest vio floor found in the engine source is 2.40.0). The engine already required `ext-vio` in 0.39.1.
   Not verified: an actual `native:build`, and whether a game build from the packaged editor needs vio.
 - NativePHP picks the bundled PHP by the building machine's `major.minor`. Building with PHP 8.4 or older now
   fails at runtime (`platform_check.php` requires 8.5).
 - In-process scene loading uses the editor's engine, not the project's. A project pinned to an older engine that
   references `CharacterDnaComponent` will not load.
+- The engine writes `game.log` into its own package directory (`vendor/phpolygon/phpolygon/`) when the editor boots it
+  headless; 0.39.1 did too. A packaged build should exclude the file, and a write-protected install needs
+  `PHPOLYGON_PATH_LOGS`. There is no CI in this repository.
