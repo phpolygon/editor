@@ -14,6 +14,7 @@ use PHPolygon\Editor\Scene\LargeScene;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\Scene\SceneReader;
+use PHPolygon\Editor\Scene\SceneTwin;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\HeadlessEngine;
 use PHPolygon\Editor\Support\Path;
@@ -201,12 +202,19 @@ class LoadSceneCommand implements CommandInterface
 
         $live = $sceneName === $context->manifest->liveWorldScene && $context->manifest->liveWorldCommand !== '';
 
+        $twin = SceneTwin::path($path, $data);
+        $readOnly = match (true) {
+            $live => 'it is exported from the running game and overwritten on the next load',
+            $twin !== null => SceneTwin::refusal($twin, $data, $context),
+            default => null,
+        };
+
         return $this->activate($context, $data, new SceneOrigin(
             $path,
             SceneOrigin::JSON,
             md5((string) $raw),
             SceneOrigin::contentHash($data),
-            $live ? 'it is exported from the running game and overwritten on the next load' : null,
+            $readOnly,
         ));
     }
 }

@@ -14,6 +14,7 @@ use PHPolygon\Editor\Project\ProjectAutoloader;
 use PHPolygon\Editor\Project\ProjectManifest;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Registry\SystemRegistry;
+use PHPolygon\Editor\Scene\SceneReader;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Scene\Transpiler\SceneTranspiler;
 use PHPUnit\Framework\TestCase;
@@ -183,6 +184,49 @@ class SceneSaveSafetyTest extends TestCase
 
         $this->assertSaveRefused('exists');
         $this->assertSame($source, $this->read('LevelScene.php'));
+    }
+
+    public function test_no_second_file_is_written_for_a_class_that_exists(): void
+    {
+        $source = $this->scene('LevelScene', 'level', '$builder->entity(\'A\');');
+        $this->ctx->setActiveDocument(new SceneDocument([
+            'name' => 'other', '_scene' => $this->namespace.'\\Scene\\LevelScene', 'entities' => [],
+        ]));
+
+        $this->assertSaveRefused('already declares');
+        $this->assertSame(['LevelScene.php'], $this->sceneFiles());
+        $this->assertSame($source, $this->read('LevelScene.php'));
+    }
+
+    public function test_reading_a_scene_matches_the_engine_transpiler(): void
+    {
+        $this->scene('TreeScene', 'tree', '$builder->entity(\'Root\')->with(new Transform3D(position: new Vec3(1, 2, 3)))->persist()->tag(\'world\')'
+            .'->child(\'Leaf\')->with(new Transform3D())->end();');
+        $this->load('TreeScene');
+        $class = $this->namespace.'\\Scene\\TreeScene';
+
+        $this->assertEquals((new SceneTranspiler)->toArray(new $class), SceneReader::read(new $class)['data']);
+    }
+
+    public function test_a_json_scene_with_a_class_twin_writes_both_or_neither(): void
+    {
+        $this->scene('CityScene', 'city', '$builder->entity(\'A\');');
+        $data = (new SceneTranspiler)->toArray(new ($this->namespace.'\\Scene\\CityScene'));
+        $this->write('CityScene.scene.json', (string) json_encode($data));
+
+        $this->assertNull($this->load('CityScene')['readOnly']);
+        (new CreateEntityCommand(['name' => 'B']))->execute($this->ctx);
+        (new SaveSceneCommand)->execute($this->ctx);
+        $this->assertStringContainsString("'B'", $this->read('CityScene.php'));
+        $this->assertStringContainsString('"B"', $this->read('CityScene.scene.json'));
+
+        // The class gets an entity the JSON does not have.
+        $class = str_replace('$builder->entity(\'B\')', '$builder->entity(\'C\'); $builder->entity(\'B\')', $this->read('CityScene.php'));
+        $this->write('CityScene.php', $class);
+        $this->assertStringContainsString('no longer hold', (string) $this->load('CityScene')['readOnly']);
+        (new CreateEntityCommand(['name' => 'D']))->execute($this->ctx);
+        $this->assertSaveRefused('no longer hold');
+        $this->assertSame($class, $this->read('CityScene.php'));
     }
 
     private function scene(string $class, string $name, string $body): string

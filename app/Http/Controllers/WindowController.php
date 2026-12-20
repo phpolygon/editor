@@ -119,7 +119,7 @@ class WindowController extends Controller
         return response()->json(['ok' => true, 'data' => [
             'revision' => $page->revision,
             'scene' => $scene === null ? null : LargeScene::entities(
-                ['name' => $scene->getName(), 'unsaved' => $scene->isDirty()],
+                ['name' => $scene->getName(), 'unsaved' => $scene->isDirty(), 'readOnly' => $scene->getOrigin()?->saveRefusal()],
                 $scene->getEntities(),
             ),
             'ui' => $widgets === null ? null

@@ -9,7 +9,7 @@ use stdClass;
 
 /**
  * Rewrites a JSON file in the style it already has, so that a save changes
- * only the values that changed: indentation, final newline, `1.0` and `{}`.
+ * only the values that changed: line breaks, indentation, final newline, `1.0` and `{}`.
  */
 final class JsonFile
 {
@@ -31,6 +31,10 @@ final class JsonFile
         // Non-ASCII written as it is stays so; `\uXXXX` escapes stay escapes.
         if (preg_match('/[\x80-\xff]/', $original) === 1) {
             $flags |= JSON_UNESCAPED_UNICODE;
+        }
+        // A file on one line stays on one line.
+        if (! str_contains(rtrim($original), "\n")) {
+            $flags &= ~JSON_PRETTY_PRINT;
         }
         $json = json_encode(
             self::keepEmptyObjects($data, json_decode($original)),

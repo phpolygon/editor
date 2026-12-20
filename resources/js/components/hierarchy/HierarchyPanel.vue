@@ -67,7 +67,7 @@ async function onRootDrop(e: DragEvent) {
                 @keyup.enter="sceneStore.searchEntities(search)"
             />
             <div class="text-[11px] text-editor-muted pt-1">
-                Large scene: {{ sceneStore.entities.length }} of {{ sceneStore.totalEntities.toLocaleString('en') }} entities listed.
+                Large scene: {{ sceneStore.entities.length }} of {{ sceneStore.totalEntities.toLocaleString('en') }} entities listed. Prefab instances are drawn without their geometry.
             </div>
         </div>
 

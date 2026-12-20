@@ -820,6 +820,7 @@ export interface ExternalScene {
     entities: EntityNode[];
     truncated?: boolean;
     entityCount?: number;
+    readOnly?: string | null;
     unsaved: boolean;
 }
 

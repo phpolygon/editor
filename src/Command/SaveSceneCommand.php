@@ -14,6 +14,7 @@ use PHPolygon\Editor\Scene\DroppedPropertyDetector;
 use PHPolygon\Editor\Scene\PrefabFlattener;
 use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\Scene\SceneRoundTripCheck;
+use PHPolygon\Editor\Scene\SceneTwin;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
@@ -86,31 +87,31 @@ class SaveSceneCommand implements CommandInterface
         // A scene loaded from an exported JSON snapshot is saved back as JSON,
         // not regenerated as a PHP class. PHP scenes stay the canonical source.
         if ($format === SceneOrigin::JSON) {
+            // The class the game loads is written along with its JSON twin.
+            $twin = SceneTwin::path($path, $data);
+            $generated = null;
+            if ($twin !== null) {
+                $onDisk = json_decode((string) file_get_contents($path), true);
+                $refusal = is_array($onDisk) ? SceneTwin::refusal($twin, $onDisk, $context) : null;
+                if ($refusal !== null) {
+                    throw new RuntimeException("Not saved: {$refusal}. Both files are unchanged.");
+                }
+                ['generated' => $generated] = $this->generate($context, $data);
+            }
+
             JsonFile::write($path, $data);
+            if ($twin !== null) {
+                file_put_contents($twin, $generated);
+            }
             $this->saved($doc, $path, $format, $data);
 
             return $this->withFlattenReport(
-                ['saved' => $path, 'dirty' => false, 'format' => 'json'],
+                ['saved' => $path, 'dirty' => false, 'format' => 'json'] + ($twin === null ? [] : ['alsoSaved' => $twin]),
                 $flattened,
             );
         }
 
-        /** @var list<array<string, mixed>> $entities */
-        $entities = is_array($data['entities'] ?? null) ? array_values($data['entities']) : [];
-        $completed = $data;
-        $completed['entities'] = $this->completePlacements($entities);
-        $generated = $context->transpiler->fromArray($completed);
-
-        // Run it before it replaces the file: a value this engine's generator
-        // cannot write would otherwise be gone for good.
-        $check = SceneRoundTripCheck::check($completed, $generated, $context->transpiler);
-        if ($check['lost'] !== []) {
-            throw new RuntimeException(
-                'Not saved, the PHP scene would lose data: '.implode('; ', array_slice($check['lost'], 0, 5))
-                .(count($check['lost']) > 5 ? ' and '.(count($check['lost']) - 5).' more' : '')
-                .'. The file is unchanged. Updating phpolygon/phpolygon may fix this.'
-            );
-        }
+        ['completed' => $completed, 'generated' => $generated, 'check' => $check] = $this->generate($context, $data);
 
         file_put_contents($path, $generated);
         $this->saved($doc, $path, $format, $data);
@@ -133,6 +134,36 @@ class SaveSceneCommand implements CommandInterface
             'dropped' => $dropped,
             'warning' => $warning,
         ], $flattened);
+    }
+
+    /**
+     * The PHP class for the scene data, verified by running it.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{completed: array<string, mixed>, generated: string, check: array{lost: list<string>, changed: list<string>}}
+     *
+     * @throws RuntimeException when the class would lose data
+     */
+    private function generate(EditorContext $context, array $data): array
+    {
+        /** @var list<array<string, mixed>> $entities */
+        $entities = is_array($data['entities'] ?? null) ? array_values($data['entities']) : [];
+        $completed = $data;
+        $completed['entities'] = $this->completePlacements($entities);
+        $generated = $context->transpiler->fromArray($completed);
+
+        // Run it before it replaces the file: a value this engine's generator
+        // cannot write would otherwise be gone for good.
+        $check = SceneRoundTripCheck::check($completed, $generated, $context->transpiler);
+        if ($check['lost'] !== []) {
+            throw new RuntimeException(
+                'Not saved, the PHP scene would lose data: '.implode('; ', array_slice($check['lost'], 0, 5))
+                .(count($check['lost']) > 5 ? ' and '.(count($check['lost']) - 5).' more' : '')
+                .'. The file is unchanged. Updating phpolygon/phpolygon may fix this.'
+            );
+        }
+
+        return ['completed' => $completed, 'generated' => $generated, 'check' => $check];
     }
 
     /**

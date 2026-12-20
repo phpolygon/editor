@@ -373,6 +373,8 @@ export const useSceneStore = defineStore('scene', () => {
         entities.value = normaliseEntities(doc.entities);
         if (info.replaced) mode.value = resolveMode(doc.name, entities.value);
         dirty.value = doc.unsaved;
+        // A prefab document is saved by regenerating its class.
+        readOnly.value = editingPrefab.value ? null : (doc.readOnly ?? null);
         if (totalEntities.value !== null) {
             previewEntities.value = null;
             await loadInstances();
