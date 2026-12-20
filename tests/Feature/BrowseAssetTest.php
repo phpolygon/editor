@@ -91,12 +91,12 @@ final class BrowseAssetTest extends TestCase
 
     public function test_an_outside_file_is_copied_into_the_matching_assets_folder(): void
     {
-        foreach (['hero.PNG' => 'textures', 'jump.wav' => 'audio', 'ui.ttf' => 'fonts'] as $name => $folder) {
+        foreach (['hero.PNG' => 'textures/hero.PNG', 'big jump.wav' => 'audio/big_jump.wav'] as $name => $expected) {
             $this->pick($this->file('outside/'.$name, $name))->assertOk()
-                ->assertJsonPath('data.path', $folder.'/'.$name)
+                ->assertJsonPath('data.path', $expected)
                 ->assertJsonPath('data.copied', true);
 
-            $this->assertStringEqualsFile($this->work.'/project/assets/'.$folder.'/'.$name, $name);
+            $this->assertStringEqualsFile($this->work.'/project/assets/'.$expected, $name);
         }
     }
 

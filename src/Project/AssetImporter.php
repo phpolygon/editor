@@ -17,7 +17,6 @@ final class AssetImporter
     private const FOLDERS = [
         'png' => 'textures', 'jpg' => 'textures', 'jpeg' => 'textures', 'bmp' => 'textures', 'tga' => 'textures',
         'wav' => 'audio', 'ogg' => 'audio', 'mp3' => 'audio', 'flac' => 'audio',
-        'ttf' => 'fonts', 'otf' => 'fonts',
     ];
 
     /**
@@ -47,12 +46,13 @@ final class AssetImporter
             throw new RuntimeException("Could not create the assets folder {$folder}.");
         }
 
-        $stem = pathinfo($name, PATHINFO_FILENAME);
+        // Same file name rule as the save commands for textures and audio.
+        $stem = preg_replace('/[^A-Za-z0-9_\-]/', '_', pathinfo($name, PATHINFO_FILENAME)) ?? '';
         $extension = pathinfo($name, PATHINFO_EXTENSION);
 
         // The first name that is free, or already holds exactly this file.
         for ($number = 1; ; $number++) {
-            $candidate = $number === 1 ? $name : "{$stem}-{$number}.{$extension}";
+            $candidate = $stem.($number === 1 ? '' : "-{$number}").'.'.$extension;
             $target = Path::join($targetDir, $candidate);
 
             if (! file_exists($target)) {
