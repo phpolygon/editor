@@ -88,7 +88,7 @@ Game projects use `phpolygon.project.json` as their manifest. The editor reads P
 
 ## Conventions
 
-- PHP 8.2+ with strict types. Autoloaded via PSR-4.
+- PHP 8.5+ (engine requirement) with strict types. Autoloaded via PSR-4.
 - TypeScript strict mode. Path alias `@` → `resources/js/`.
 - Tailwind CSS **v4**. Design tokens (colors, fonts) live in a single `@theme` block in `resources/css/app.css` — this is the authoritative source. There is no `tailwind.config.js` (the `@tailwindcss/vite` plugin doesn't load one without an explicit `@config`). Modern cool-neutral dark theme with explicit elevation layers (`editor-bg` → `editor-panel` → `editor-elevated`).
 - Dark mode only.
