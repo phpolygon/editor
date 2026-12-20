@@ -54,6 +54,19 @@ class SceneDocument
         $this->dirty = false;
     }
 
+    public function setDirty(bool $dirty): void
+    {
+        $this->dirty = $dirty;
+    }
+
+    /** Take over another copy's content and history, keeping this object. */
+    public function adopt(self $other): void
+    {
+        $this->data = $other->data;
+        $this->undoStack = $other->undoStack;
+        $this->redoStack = $other->redoStack;
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {

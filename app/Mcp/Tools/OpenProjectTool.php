@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Window\WindowRouter;
+use App\Services\ProjectCodeLoader;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -12,10 +13,8 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\EditorContext;
-use PHPolygon\Editor\Project\ProjectAutoloader;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\RecentProjects;
-use PHPolygon\Editor\Registry\ComponentRegistry;
 
 #[Name('editor_open_project')]
 #[Description('Open a PHPolygon game project so subsequent editor commands operate on it. Call this FIRST, before any scene/asset/ui command — otherwise commands fail with "No active scene document" or an empty context. Argument: dir (absolute path to the project directory that contains phpolygon.project.json).')]
@@ -37,8 +36,6 @@ class OpenProjectTool extends Tool
 
         /** @var ProjectLoader $loader */
         $loader = app(ProjectLoader::class);
-        /** @var ComponentRegistry $registry */
-        $registry = app(ComponentRegistry::class);
         /** @var RecentProjects $recent */
         $recent = app(RecentProjects::class);
 
@@ -58,18 +55,10 @@ class OpenProjectTool extends Tool
         }
         session(['editor_project_dir' => $dir]);
         $recent->add($dir, $manifest->name);
-        app(ProjectAutoloader::class)->register($dir, $manifest->psr4Roots);
-
-        foreach ($manifest->psr4Roots as $namespace => $path) {
-            $fullPath = $dir.DIRECTORY_SEPARATOR.$path;
-            if (is_dir($fullPath)) {
-                $registry->scan($fullPath, $namespace);
-            }
-        }
-
-        $engineComponentDir = base_path('vendor/phpolygon/phpolygon/src/Component');
-        if (is_dir($engineComponentDir)) {
-            $registry->scan($engineComponentDir, 'PHPolygon\\Component\\');
+        try {
+            $components = app(ProjectCodeLoader::class)->open($dir, $manifest);
+        } catch (\Throwable $e) {
+            return Response::error($e->getMessage());
         }
 
         // Rebuild the context/bus singletons against the newly opened project.
@@ -86,7 +75,7 @@ class OpenProjectTool extends Tool
             'opened' => true,
             'projectDir' => $dir,
             'name' => $manifest->name,
-            'componentCount' => count($registry->toArray()),
+            'componentCount' => count($components),
             'discardedUnsavedScene' => ! $sameProject && $scene?->isDirty() ? $scene->getName() : null,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }

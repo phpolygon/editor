@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Services\GameBuildRunner;
 use App\Services\GameRunner;
+use App\Services\ProjectCodeLoader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Native\Desktop\Dialog;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\EditorContext;
-use PHPolygon\Editor\Project\ProjectAutoloader;
 use PHPolygon\Editor\Project\ProjectImporter;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\RecentProjects;
-use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Support\Path;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -57,7 +56,6 @@ class EditorApiController extends Controller
     public function openProject(
         Request $request,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         $request->validate(['dir' => 'required|string']);
@@ -71,7 +69,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => "Directory not found: {$dir}"], 422);
         }
 
-        return $this->loadProject($dir, $loader, $registry, $recent);
+        return $this->loadProject($dir, $loader, $recent);
     }
 
     /**
@@ -85,7 +83,6 @@ class EditorApiController extends Controller
 
     public function openProjectDialog(
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
@@ -110,25 +107,23 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No directory selected'], 422);
         }
 
-        return $this->loadProject($dir, $loader, $registry, $recent);
+        return $this->loadProject($dir, $loader, $recent);
     }
 
     public function importProject(
         Request $request,
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         $request->validate(['dir' => 'required|string']);
 
-        return $this->importAndLoad($request->input('dir'), $importer, $loader, $registry, $recent);
+        return $this->importAndLoad($request->input('dir'), $importer, $loader, $recent);
     }
 
     public function importProjectDialog(
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
@@ -151,7 +146,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No directory selected'], 422);
         }
 
-        return $this->importAndLoad($dir, $importer, $loader, $registry, $recent);
+        return $this->importAndLoad($dir, $importer, $loader, $recent);
     }
 
     /**
@@ -401,7 +396,6 @@ class EditorApiController extends Controller
         string $dir,
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         if (! is_dir($dir)) {
@@ -414,7 +408,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
-        $response = $this->loadProject($dir, $loader, $registry, $recent);
+        $response = $this->loadProject($dir, $loader, $recent);
 
         $payload = $response->getData(true);
         if (($payload['ok'] ?? false) === true) {
@@ -428,7 +422,6 @@ class EditorApiController extends Controller
     private function loadProject(
         string $dir,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
@@ -437,28 +430,20 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
-        // Store in session
+        // Another project's documents must not be saved into this one.
+        $previous = session('editor_project_dir');
+        if (! is_string($previous) || $previous === '' || realpath($previous) !== realpath($dir)) {
+            session()->forget(['editor_active_document', 'editor_active_ui', 'editor_active_panel_layout']);
+        }
         session(['editor_project_dir' => $dir]);
 
         // Remember it for the "Recent Projects" menu (survives restarts).
         $recent->add($dir, $manifest->name);
 
-        // Make the project's own classes loadable so component discovery below
-        // (and later scene loading) can resolve project-defined classes.
-        app(ProjectAutoloader::class)->register($dir, $manifest->psr4Roots);
-
-        // Scan components from project's PSR-4 roots
-        foreach ($manifest->psr4Roots as $namespace => $path) {
-            $fullPath = $dir.DIRECTORY_SEPARATOR.$path;
-            if (is_dir($fullPath)) {
-                $registry->scan($fullPath, $namespace);
-            }
-        }
-
-        // Also scan engine's built-in components
-        $engineComponentDir = dirname(__DIR__, 3).'/vendor/phpolygon/phpolygon/src/Component';
-        if (is_dir($engineComponentDir)) {
-            $registry->scan($engineComponentDir, 'PHPolygon\\Component\\');
+        try {
+            $components = app(ProjectCodeLoader::class)->open($dir, $manifest);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
         // Clear singletons to rebuild with new project
@@ -469,7 +454,7 @@ class EditorApiController extends Controller
             'ok' => true,
             'data' => [
                 'manifest' => $manifest->toArray(),
-                'components' => $registry->toArray(),
+                'components' => $components,
                 'projectDir' => $dir,
             ],
         ]);

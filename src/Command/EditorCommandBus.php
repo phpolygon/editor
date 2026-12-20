@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace PHPolygon\Editor\Command;
 
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\CommandIsolation;
 use RuntimeException;
 
 class EditorCommandBus
@@ -14,6 +15,7 @@ class EditorCommandBus
 
     public function __construct(
         private readonly EditorContext $context,
+        private readonly ?CommandIsolation $isolation = null,
     ) {}
 
     /**
@@ -32,6 +34,10 @@ class EditorCommandBus
     {
         if (! isset($this->commands[$name])) {
             throw new RuntimeException($this->unknownCommandMessage($name));
+        }
+
+        if ($this->isolation?->required($name, $this->context)) {
+            return $this->isolation->dispatch($name, $args, $this->context);
         }
 
         $class = $this->commands[$name];

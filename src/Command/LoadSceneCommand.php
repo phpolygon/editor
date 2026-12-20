@@ -8,6 +8,7 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
+use PHPolygon\Editor\Project\ProjectCode;
 use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 use PHPolygon\Editor\SceneDocument;
@@ -70,7 +71,7 @@ class LoadSceneCommand implements CommandInterface
         }
 
         // Load the scene class declared in the file.
-        require_once $sceneFile;
+        ProjectCode::load($sceneFile, $context->projectDir);
 
         $className = SceneClassResolver::classFor($sceneFile, $context);
 
