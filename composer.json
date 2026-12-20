@@ -22,7 +22,7 @@
         "laravel/mcp": "*",
         "laravel/tinker": "^3.0",
         "nativephp/desktop": "^2.1",
-        "phpolygon/phpolygon": "^0.178"
+        "phpolygon/phpolygon": "^0.179"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
