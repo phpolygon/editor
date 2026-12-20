@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mount, type VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import EntityRefField from './EntityRefField.vue';
 import Select from '@/components/ui/Select.vue';
@@ -15,6 +15,11 @@ function field(props: Record<string, unknown>) {
     return mount(EntityRefField, { props: { label: 'source', modelValue: null, ...props } });
 }
 
+/** The pickers, typed loosely: the test only reads props and emits. */
+function selects(wrapper: ReturnType<typeof field>): VueWrapper<any>[] {
+    return wrapper.findAllComponents(Select) as unknown as VueWrapper<any>[];
+}
+
 describe('EntityRefField', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
@@ -28,14 +33,14 @@ describe('EntityRefField', () => {
     });
 
     it('shows the target by name, including a numbered one', () => {
-        expect(field({ modelValue: 3 }).findComponent(Select).props('modelValue')).toBe('Lever');
-        expect(field({ modelValue: 7 }).findComponent(Select).props('modelValue')).toBe('entity_7');
-        expect(field({ modelValue: 99 }).findComponent(Select).props('modelValue')).toBe('#99');
+        expect(selects(field({ modelValue: 3 }))[0].props('modelValue')).toBe('Lever');
+        expect(selects(field({ modelValue: 7 }))[0].props('modelValue')).toBe('entity_7');
+        expect(selects(field({ modelValue: 99 }))[0].props('modelValue')).toBe('#99');
     });
 
     it('sends the picked name, and null for none', () => {
         const wrapper = field({ modelValue: 3 });
-        const select = wrapper.findComponent(Select);
+        const [select] = selects(wrapper);
         select.vm.$emit('update:modelValue', 'Lamp');
         select.vm.$emit('update:modelValue', ' none');
 
@@ -44,7 +49,7 @@ describe('EntityRefField', () => {
 
     it('edits a list entry by entry', async () => {
         const wrapper = field({ modelValue: [3, 99], list: true });
-        const rows = wrapper.findAllComponents(Select);
+        const rows = selects(wrapper);
 
         rows[0].vm.$emit('update:modelValue', 'Lamp');
         rows[2].vm.$emit('update:modelValue', 'Lever');
@@ -56,7 +61,7 @@ describe('EntityRefField', () => {
     it('keeps the keys of a map', async () => {
         const wrapper = field({ modelValue: { head: 3 }, list: true });
         await wrapper.find('[data-testid="entity-ref-key"]').setValue('arm');
-        wrapper.findAllComponents(Select)[1].vm.$emit('update:modelValue', 'Lamp');
+        selects(wrapper)[1].vm.$emit('update:modelValue', 'Lamp');
 
         expect(wrapper.emitted('update:modelValue')).toEqual([[{ head: 3, arm: 'Lamp' }]]);
     });
