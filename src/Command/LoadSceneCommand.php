@@ -101,15 +101,23 @@ class LoadSceneCommand implements CommandInterface
         // engine facades (Locale for prompts/labels, Textures for baked assets),
         // so a headless engine must be booted first or the facade throws
         // "Facade engine not set". Cheap + side-effect-free (see HeadlessEngine).
-        HeadlessEngine::ensure();
+        // Game code names its files relative to the project root (assets it
+        // reads, caches it writes), as when the game runs.
+        $previous = (string) getcwd();
+        chdir($context->projectDir);
+        try {
+            HeadlessEngine::ensure();
 
-        $scene = new $className;
-        ['data' => $data, 'skipped' => $skipped] = SceneReader::read($scene);
+            $scene = new $className;
+            ['data' => $data, 'skipped' => $skipped] = SceneReader::read($scene);
 
-        // build() just populated the mesh/material registries; snapshot them so
-        // subsequent get_mesh / get_material requests (fresh, empty registries)
-        // can still serve assets the scene created imperatively.
-        ProjectAssetCache::capture($context->projectDir);
+            // build() just populated the mesh/material registries; snapshot them so
+            // subsequent get_mesh / get_material requests (fresh, empty registries)
+            // can still serve assets the scene created imperatively.
+            ProjectAssetCache::capture($context->projectDir);
+        } finally {
+            chdir($previous);
+        }
 
         return $this->activate($context, $data, new SceneOrigin(
             $sceneFile,
