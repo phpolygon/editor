@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -14,6 +16,9 @@ use RuntimeException;
  * {@see SavePrefabCommand}: sanitize the name, ensure the subdir, write the
  * bytes, return absolute + portable relative paths.
  */
+#[CommandInfo('audio', 'Save a WAV to assets/audio/<name>.wav.')]
+#[Arg('name', 'string', required: true, description: 'Sound name')]
+#[Arg('data', 'string', required: true, description: 'Base64 or data URL WAV')]
 class SaveAudioCommand implements CommandInterface
 {
     private const AUDIO_SUBDIR = 'audio';

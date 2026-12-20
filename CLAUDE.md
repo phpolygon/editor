@@ -50,7 +50,7 @@ npm run build
 - `App\` (`app/`) — Laravel scaffolding: controllers, providers, models
 - `PHPolygon\Editor\` (`src/`) — Core editor logic, framework-agnostic
 
-**Command Bus pattern** — All editor operations go through `EditorCommandBus`. Commands implement `CommandInterface::execute(EditorContext)`. New operations require: a command class in `src/Command/`, registration in `EditorServiceProvider`, and a frontend bridge function.
+**Command Bus pattern** — All editor operations go through `EditorCommandBus`. Commands implement `CommandInterface::execute(EditorContext)`. New operations require: a command class in `src/Command/`, registration in `EditorServiceProvider`, and a frontend bridge function. Every command describes itself with `#[CommandInfo]` plus one `#[Arg]` per argument it reads (`src/Command/Meta/`); the MCP discovery and validation are built from these, and `CommandDescriptionTest` fails when they are missing or differ from the code.
 
 **EditorContext** (`src/EditorContext.php`) — Central object holding the project manifest, component/system registries, scene transpiler, and project directory. Bound as a singleton; rebuilt when a project is opened.
 

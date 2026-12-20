@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Registry\PrefabScanner;
 use PHPolygon\Editor\Support\PhpCommand;
@@ -35,6 +36,7 @@ use Symfony\Component\Process\Process;
  * output falls back to the scan rather than erroring, so the palette degrades
  * gracefully instead of going blank.
  */
+#[CommandInfo('prefab', 'List the PHP prefab classes of the project.')]
 class ListCodePrefabsCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

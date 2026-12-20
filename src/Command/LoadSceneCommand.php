@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Scene\EntityFormatter;
@@ -17,6 +19,9 @@ use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
+#[CommandInfo('scene', 'Load a scene and make it the active document.')]
+#[Arg('sceneName', 'string', description: 'Scene name (see list_scenes)', oneOf: 'scene')]
+#[Arg('scene', 'string', description: 'Alias of sceneName', oneOf: 'scene')]
 class LoadSceneCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

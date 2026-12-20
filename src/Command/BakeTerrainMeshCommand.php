@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\Editor\Terrain\TerrainAssetStore;
@@ -28,6 +30,12 @@ use RuntimeException;
  * mesh asset. Chunked bakes write one asset per chunk, since a single mesh for
  * a large terrain is exactly what chunking exists to avoid.
  */
+#[CommandInfo('terrain', 'Build terrain geometry with the engine, optionally saving mesh assets.')]
+#[Arg('name', 'string', description: 'Saved terrain asset', oneOf: 'source')]
+#[Arg('terrain', 'object', description: 'Inline terrain document', oneOf: 'source')]
+#[Arg('chunked', 'bool', default: false)]
+#[Arg('save', 'bool', default: false, description: 'Write mesh assets')]
+#[Arg('meshName', 'string', description: 'Defaults to the terrain name')]
 class BakeTerrainMeshCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

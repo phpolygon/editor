@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('entity', 'Add an empty entity to the active scene.')]
+#[Arg('name', 'string', default: 'NewEntity')]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
 class CreateEntityCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

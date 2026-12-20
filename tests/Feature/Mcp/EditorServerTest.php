@@ -6,7 +6,9 @@ namespace Tests\Feature\Mcp;
 
 use App\Mcp\Servers\EditorServer;
 use App\Mcp\Tools\EditorCommandTool;
+use App\Mcp\Tools\ListCommandsTool;
 use App\Mcp\Tools\OpenProjectTool;
+use App\Mcp\Tools\StatusTool;
 use Tests\TestCase;
 
 /**
@@ -90,5 +92,69 @@ class EditorServerTest extends TestCase
             'arguments' => '{}',
         ])
             ->assertHasErrors();
+    }
+
+    public function test_list_commands_describes_arguments_and_filters(): void
+    {
+        EditorServer::tool(ListCommandsTool::class, ['command' => 'create_primitive'])
+            ->assertOk()
+            ->assertSee('"count":1')
+            ->assertSee('{"name":"type","type":"string","required":true');
+
+        EditorServer::tool(ListCommandsTool::class, ['group' => 'ui', 'search' => 'binding'])
+            ->assertOk()
+            ->assertSee('set_widget_binding')
+            ->assertDontSee('create_entity');
+
+        EditorServer::tool(ListCommandsTool::class, ['group' => 'nope'])->assertHasErrors();
+    }
+
+    public function test_invalid_arguments_name_the_expected_ones(): void
+    {
+        EditorServer::tool(EditorCommandTool::class, [
+            'command' => 'rename_entity',
+            'arguments' => '{"oldNme":"A"}',
+        ])->assertHasErrors([
+            "missing required argument 'oldName'",
+            "unknown argument 'oldNme'",
+            'Expected: rename_entity {oldName: string, newName: string}',
+        ]);
+
+        EditorServer::tool(EditorCommandTool::class, [
+            'command' => 'load_scene',
+            'arguments' => '{}',
+        ])->assertHasErrors(["one of 'sceneName', 'scene' is required"]);
+    }
+
+    public function test_unknown_command_suggests_close_names(): void
+    {
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'scene_list'])
+            ->assertHasErrors(['Did you mean: list_scenes']);
+    }
+
+    public function test_status_reports_project_and_unsaved_scene(): void
+    {
+        EditorServer::tool(StatusTool::class)->assertOk()->assertSee('"projectOpen": false');
+
+        EditorServer::tool(OpenProjectTool::class, ['dir' => $this->fixture])->assertOk();
+        EditorServer::tool(EditorCommandTool::class, [
+            'command' => 'load_scene',
+            'arguments' => '{"sceneName":"MainScene"}',
+        ])->assertOk();
+
+        EditorServer::tool(StatusTool::class)
+            ->assertOk()
+            ->assertSee('E2E Sample Project')
+            ->assertSee('"editorEngineVersion": "')
+            ->assertSee('"name": "MainScene"')
+            ->assertSee('"unsaved": false');
+
+        // In memory only: create_entity does not write to disk.
+        EditorServer::tool(EditorCommandTool::class, [
+            'command' => 'create_entity',
+            'arguments' => '{"name":"StatusProbe"}',
+        ])->assertOk();
+
+        EditorServer::tool(StatusTool::class)->assertOk()->assertSee('"unsaved": true');
     }
 }

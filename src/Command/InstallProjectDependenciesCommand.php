@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -20,6 +22,8 @@ use RuntimeException;
  * when `PHPOLYGON_COMPOSER_PHAR` points at one — it is run through the current
  * PHP binary — otherwise the system `composer` on PATH is used.
  */
+#[CommandInfo('project', 'Run composer install inside a game project.')]
+#[Arg('projectDir', 'string', required: true)]
 class InstallProjectDependenciesCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

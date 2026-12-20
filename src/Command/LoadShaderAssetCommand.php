@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -16,6 +18,8 @@ use RuntimeException;
  * The name is sanitized and resolved inside the shaders dir, so it can't
  * traverse outside the project.
  */
+#[CommandInfo('shader', 'Read a shader\'s authoring graph.')]
+#[Arg('name', 'string', required: true, description: 'Shader name')]
 class LoadShaderAssetCommand implements CommandInterface
 {
     private const SHADERS_SUBDIR = 'shaders';

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('scene', 'Redo the last undone change of the active scene.')]
 class RedoCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

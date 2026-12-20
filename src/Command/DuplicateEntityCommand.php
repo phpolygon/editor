@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
@@ -21,6 +23,9 @@ use RuntimeException;
  *
  * args: { entities: string[] }  (or { entity: string } for a single one)
  */
+#[CommandInfo('entity', 'Copy one or several entities with components and children.')]
+#[Arg('entity', 'string|array', description: 'Entity name', oneOf: 'entities')]
+#[Arg('entities', 'string|array', description: 'Entity names', oneOf: 'entities')]
 class DuplicateEntityCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

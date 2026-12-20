@@ -6,6 +6,8 @@ namespace PHPolygon\Editor\Command;
 
 use PHPolygon\Component\HeightmapCollider3D;
 use PHPolygon\Component\Terrain;
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Terrain\TerrainAssetStore;
@@ -27,6 +29,12 @@ use RuntimeException;
  * Terrain component repopulates it on every rebuild, which is also what
  * restores it after a scene load.
  */
+#[CommandInfo('terrain', 'Place a saved terrain into the active scene.')]
+#[Arg('name', 'string', required: true, description: 'Terrain asset name')]
+#[Arg('collider', 'bool', default: true)]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
+#[Arg('entityName', 'string', description: 'Defaults to the terrain name')]
+#[Arg('replace', 'bool', default: false, description: 'Replace an existing entity of that name')]
 class CreateTerrainEntityCommand implements CommandInterface
 {
     private const TERRAIN_CLASS = 'PHPolygon\\Component\\Terrain';

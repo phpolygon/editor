@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('component', 'Property names, types and editor hints of a component.')]
+#[Arg('className', 'string', description: 'Component class', oneOf: 'class')]
+#[Arg('class', 'string', description: 'Alias of className', oneOf: 'class')]
 class GetComponentSchemaCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

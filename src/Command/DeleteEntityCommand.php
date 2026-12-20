@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('entity', 'Delete an entity from the active scene.')]
+#[Arg('name', 'string', required: true, description: 'Entity name')]
 class DeleteEntityCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

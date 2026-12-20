@@ -43,6 +43,10 @@ class OpenProjectTool extends Tool
 
         // Mirror EditorApiController::loadProject so the MCP process ends up in
         // the same state an HTTP "open project" would produce.
+        $previous = session('editor_project_dir');
+        if (is_string($previous) && $previous !== '' && realpath($previous) !== realpath($dir)) {
+            session()->forget(['editor_active_document', 'editor_active_ui', 'editor_active_panel_layout']);
+        }
         session(['editor_project_dir' => $dir]);
         $recent->add($dir, $manifest->name);
         app(ProjectAutoloader::class)->register($dir, $manifest->psr4Roots);

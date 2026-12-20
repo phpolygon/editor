@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('entity', 'Move an entity under another parent.')]
+#[Arg('entity', 'string', required: true, description: 'Entity name')]
+#[Arg('parent', 'string', description: 'New parent; root when omitted')]
 class ReparentEntityCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

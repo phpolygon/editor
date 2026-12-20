@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
@@ -11,6 +13,9 @@ use RuntimeException;
  * Set properties on an element of the active panel layout (position/size or any
  * data prop like a label/style id).
  */
+#[CommandInfo('panel', 'Set properties of a panel layout element.')]
+#[Arg('id', 'string', required: true)]
+#[Arg('props', 'object', description: 'Position, size or data properties')]
 class UpdateLayoutElementCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

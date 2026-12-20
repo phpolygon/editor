@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Scene\PrefabBaseline;
@@ -22,6 +24,9 @@ use RuntimeException;
  *
  * args: { class?: string, entity?: string }
  */
+#[CommandInfo('prefab', 'What a prefab produces on its own, without instance overrides.')]
+#[Arg('class', 'string', description: 'Prefab class', oneOf: 'target')]
+#[Arg('entity', 'string', description: 'Prefab instance in the active scene', oneOf: 'target')]
 class GetPrefabBaselineCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

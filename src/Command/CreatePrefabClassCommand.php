@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Registry\PrefabScanner;
 use PHPolygon\Editor\Scene\PrefabBaseline;
@@ -33,6 +35,11 @@ use RuntimeException;
  * args: { entityName: string, className?: string, namespace?: string,
  *         overwrite?: bool }
  */
+#[CommandInfo('prefab', 'Save an entity subtree as a PHP prefab class.')]
+#[Arg('entityName', 'string', required: true)]
+#[Arg('className', 'string', description: 'Defaults to the entity name')]
+#[Arg('namespace', 'string', description: 'Defaults to the project prefab namespace')]
+#[Arg('overwrite', 'bool', default: false)]
 class CreatePrefabClassCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

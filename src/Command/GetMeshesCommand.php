@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Project\RawMeshAssets;
@@ -16,6 +17,7 @@ use PHPolygon\Geometry\MeshRegistry;
  * round-trips serialise into seconds of latency for a big scene; this collapses
  * them to one.
  */
+#[CommandInfo('mesh', 'Geometry of all meshes (large response).')]
 class GetMeshesCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

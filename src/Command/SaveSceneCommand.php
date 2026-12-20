@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\DroppedPropertyDetector;
 use PHPolygon\Editor\Scene\PrefabFlattener;
@@ -20,6 +22,8 @@ use RuntimeException;
  * build that should not re-run every prefab's build() at start-up, or for a
  * scene handed somewhere the prefab sources are not.
  */
+#[CommandInfo('scene', 'Write the active scene to disk.')]
+#[Arg('flatten', 'bool', default: false, description: 'Expand prefab references into their entities in the written file')]
 class SaveSceneCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -6,6 +6,8 @@ namespace PHPolygon\Editor\Command;
 
 use PHPolygon\Component\SpriteRenderer;
 use PHPolygon\Component\Transform2D;
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
@@ -16,6 +18,9 @@ use RuntimeException;
  * {@see CreatePrimitiveCommand} — it gives the 2D viewport something visible
  * (a 64×64 white quad by default) to place and edit.
  */
+#[CommandInfo('entity', 'Add a 2D sprite entity (Transform2D + SpriteRenderer).')]
+#[Arg('name', 'string', default: 'Sprite')]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
 class CreateSpriteCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

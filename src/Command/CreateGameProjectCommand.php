@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\ProjectManifest;
@@ -24,6 +26,20 @@ use RuntimeException;
  * the PSR-4 boot class (\App\Game::start()), and game.php calls the same class,
  * so `php game.php` (dev) and the packaged PHAR start identically.
  */
+#[CommandInfo('project', 'Scaffold a new game project on disk (does not open it).')]
+#[Arg('name', 'string', required: true, description: 'Project name')]
+#[Arg('parentDir', 'string', required: true, description: 'Existing directory to create the project in')]
+#[Arg('namespace', 'string', default: 'App')]
+#[Arg('mode', 'string', default: '3d', description: '\'2d\' or \'3d\'')]
+#[Arg('identifier', 'string', description: 'Bundle id; derived from the name')]
+#[Arg('version', 'string', default: '1.0.0')]
+#[Arg('sceneName', 'string', default: 'MainScene')]
+#[Arg('width', 'int', default: 1280)]
+#[Arg('height', 'int', default: 720)]
+#[Arg('engineConstraint', 'string', default: '^0.35', description: 'Composer constraint for the engine')]
+#[Arg('extensions', 'array', description: 'PHP extensions of the build; engine defaults when omitted')]
+#[Arg('threading', 'bool', default: false)]
+#[Arg('steam', 'object', description: '{enabled: true, appId: \'123\', ...}')]
 class CreateGameProjectCommand implements CommandInterface
 {
     private const ENGINE_REPO = 'https://github.com/phpolygon/phpolygon';

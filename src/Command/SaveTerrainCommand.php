@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Terrain\TerrainAssetStore;
 use PHPolygon\Editor\Terrain\TerrainDocument;
@@ -18,6 +20,20 @@ use RuntimeException;
  * round trip per stroke would be both unusably slow and pointless, since only
  * the settled result is worth persisting.
  */
+#[CommandInfo('terrain', 'Save a terrain asset (heightmap, texture layers, scatter).')]
+#[Arg('name', 'string', required: true, description: 'Terrain name')]
+#[Arg('gridWidth', 'int', default: 129)]
+#[Arg('gridDepth', 'int', default: 129)]
+#[Arg('sizeX', 'number', default: 256.0)]
+#[Arg('sizeZ', 'number', default: 256.0)]
+#[Arg('minHeight', 'number', default: 0.0)]
+#[Arg('maxHeight', 'number', default: 50.0)]
+#[Arg('heights', 'string', default: '', description: 'Base64 uint16 heightmap; flat when empty')]
+#[Arg('chunkSize', 'int', default: 32)]
+#[Arg('materialId', 'string', default: '')]
+#[Arg('layers', 'array')]
+#[Arg('splat', 'string', default: '', description: 'Base64 weights, one byte per sample and layer')]
+#[Arg('scatter', 'array')]
 class SaveTerrainCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

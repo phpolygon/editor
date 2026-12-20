@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\PrefabOverrides;
 use RuntimeException;
 
+#[CommandInfo('component', 'Set one component property.')]
+#[Arg('entity', 'string', required: true, description: 'Entity name')]
+#[Arg('component', 'string', required: true, description: 'Fully qualified component class (see list_components)')]
+#[Arg('property', 'string', required: true)]
+#[Arg('value', 'mixed', required: true)]
 class UpdatePropertyCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

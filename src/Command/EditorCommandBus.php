@@ -31,7 +31,7 @@ class EditorCommandBus
     public function dispatch(string $name, array $args = []): array
     {
         if (! isset($this->commands[$name])) {
-            throw new RuntimeException("Unknown editor command: {$name}");
+            throw new RuntimeException($this->unknownCommandMessage($name));
         }
 
         $class = $this->commands[$name];
@@ -46,6 +46,56 @@ class EditorCommandBus
                 $this->context->persistActiveDocument();
             }
         }
+    }
+
+    /** @return class-string<CommandInterface>|null */
+    public function getCommandClass(string $name): ?string
+    {
+        return $this->commands[$name] ?? null;
+    }
+
+    public function unknownCommandMessage(string $name): string
+    {
+        $close = $this->suggest($name);
+
+        return "Unknown editor command: {$name}"
+            .($close === [] ? '' : '. Did you mean: '.implode(', ', $close).'?');
+    }
+
+    /**
+     * Registered commands that look like a mistyped or guessed name: a small
+     * edit distance, or the same words in another order or number
+     * (`scene_list`, `list_scene`).
+     *
+     * @return list<string>
+     */
+    public function suggest(string $name, int $limit = 3): array
+    {
+        $words = static function (string $value): array {
+            $snake = (string) preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', '_', $value);
+            $parts = array_map(
+                static fn (string $word): string => rtrim($word, 's'),
+                preg_split('/[^a-z0-9]+/', strtolower($snake), -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            );
+            sort($parts);
+
+            return $parts;
+        };
+
+        $wanted = $words($name);
+        $needle = strtolower($name);
+        $scores = [];
+        foreach (array_keys($this->commands) as $candidate) {
+            $distance = levenshtein($needle, $candidate);
+            if ($words($candidate) === $wanted) {
+                $scores[$candidate] = 0;
+            } elseif ($distance <= max(2, intdiv(strlen($needle), 3))) {
+                $scores[$candidate] = $distance;
+            }
+        }
+        asort($scores);
+
+        return array_slice(array_keys($scores), 0, $limit);
     }
 
     /** @return list<string> */

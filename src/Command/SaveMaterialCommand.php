@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Support\Path;
@@ -17,6 +19,8 @@ use RuntimeException;
  * what a MeshRenderer's materialId references; {@see GetMaterialCommand} reads
  * these files back so the viewport can render them.
  */
+#[CommandInfo('material', 'Save a material asset.')]
+#[Arg('material', 'object', required: true, description: 'Material data including id')]
 class SaveMaterialCommand implements CommandInterface
 {
     public const MATERIALS_SUBDIR = 'materials';

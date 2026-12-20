@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
@@ -20,6 +22,11 @@ use RuntimeException;
  * args: { class: string (prefab FQCN), name?: string, parent?: string,
  *         components?: list<{_class, ...}> }
  */
+#[CommandInfo('prefab', 'Place a PHP prefab into the active scene as a reference.')]
+#[Arg('class', 'string', required: true, description: 'Prefab class (see list_code_prefabs)')]
+#[Arg('name', 'string', description: 'Defaults to the class short name')]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
+#[Arg('components', 'array', description: 'Override components, each with a _class key')]
 class SpawnCodePrefabCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */
