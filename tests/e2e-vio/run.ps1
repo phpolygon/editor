@@ -8,6 +8,8 @@ param(
     [string] $Scenario = 'happy-path'
 )
 $ErrorActionPreference = 'Stop'
+# A visible window would open real modal dialogs, which no script can answer.
+if ($Visible -and $Scenario -eq 'native-dialogs') { throw 'native-dialogs runs headless only' }
 $repo = Resolve-Path "$PSScriptRoot\..\.."
 # The installed package, else a checkout next to the editor.
 $driver = "$repo\vendor\phpolygon\nativephp-vio\bin\nativephp-vio"
