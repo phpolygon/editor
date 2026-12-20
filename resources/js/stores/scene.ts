@@ -460,14 +460,18 @@ export const useSceneStore = defineStore('scene', () => {
         if (!root) throw new Error('The prefab has no root entity to save.');
 
         const parts = prefabClass.split('\\');
-        await commands.createPrefabClass(root.name, {
+        const result = await commands.createPrefabClass(root.name, {
             className: parts[parts.length - 1],
             // The open session already established this file is ours to write;
             // refusing here would strand the user with unsaved edits.
             overwrite: true,
         });
         dirty.value = false;
-        return null;
+
+        const cleared = result?.unresolvedReferences ?? [];
+        if (cleared.length === 0) return null;
+        const where = cleared.map((r) => `${r.entity}.${r.property}`).join(', ');
+        return `The prefab cannot hold these references, they are empty in the class: ${where}`;
     }
 
     /**
@@ -577,8 +581,22 @@ export const useSceneStore = defineStore('scene', () => {
         value: unknown,
     ) {
         await commands.updateProperty(entityName, component, property, value);
-        await refreshHierarchy();
+        if (totalEntities.value === null) await refreshHierarchy();
+        else await refreshEntity(entityName);
         dirty.value = true;
+    }
+
+    /**
+     * Read one entity back into the tree. A large scene's tree is a page or a
+     * search result, which reading the hierarchy would replace with the first page.
+     */
+    async function refreshEntity(entityName: string) {
+        const [fresh] = normaliseEntities((await commands.getEntity(entityName)).entities);
+        const entity = findEntity(entityName);
+        if (fresh && entity) {
+            entity.id = fresh.id;
+            entity.components = fresh.components;
+        }
     }
 
     /**

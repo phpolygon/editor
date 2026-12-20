@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
 import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
+import { confirmEntityUnchanged, entityState, type EntityState } from '@/assets/entityGuard';
 import type { MaterialData } from '@/types';
 import { defaultMaterial, MATERIAL_PRESETS, type MaterialPresetName } from '@/material/presets';
 import { emptyMatGraph, evalMatGraph, type MatGraph } from '@/material/matGraph';
@@ -27,6 +28,9 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
     // Set when the workspace was opened from an entity's inspector, so
     // `applyToEntity()` can point that entity at the material it produced.
     const linkedEntity = ref<EntityMaterialLink | null>(null);
+
+    // The linked entity's pointer as it was when the material was opened.
+    let linkedState: EntityState | null = null;
 
     // What is on disk under the open material, and the material as it was then.
     const opened = shallowRef<OpenedAsset | null>(null);
@@ -171,6 +175,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         graphMode.value = false;
         standsFor(asset);
 
+        linkedState = await entityState(target.entity, { [target.componentClass]: ['materialId'] });
         linkedEntity.value = { entity: target.entity, componentClass: target.componentClass };
     }
 
@@ -179,6 +184,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         const link = linkedEntity.value;
         if (!link) throw new Error('No entity is linked to the material editor');
 
+        await confirmEntityUnchanged(linkedState);
         const saved = await save();
         const scene = useSceneStore();
         await scene.updateProperty(link.entity, link.componentClass, 'materialId', saved.id);
@@ -186,6 +192,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         // the one we just rewrote, so re-sync rather than rely on the property
         // changing.
         await scene.refreshHierarchy();
+        linkedState = await entityState(link.entity, { [link.componentClass]: ['materialId'] });
 
         return { materialId: saved.id };
     }

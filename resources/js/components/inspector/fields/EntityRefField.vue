@@ -4,9 +4,10 @@
  * sends the target's NAME, which the backend turns into an id (giving the
  * target one if it has none).
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { X, Plus } from 'lucide-vue-next';
-import Select from '@/components/ui/Select.vue';
+import EntityPicker from '@/components/ui/EntityPicker.vue';
+import { findEntities } from '@/bridge/commands';
 import { useSceneStore } from '@/stores/scene';
 import type { EntityNode } from '@/types';
 
@@ -21,6 +22,30 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>();
 
 const scene = useSceneStore();
+
+/** Targets outside the loaded page of a large scene, looked up by id. */
+const found = ref(new Map<number, string>());
+
+watch(
+    [() => props.modelValue, () => scene.entities, () => scene.totalEntities],
+    async () => {
+        if (scene.totalEntities === null) {
+            found.value = new Map();
+            return;
+        }
+        const value = props.modelValue;
+        const ids = (typeof value === 'object' && value !== null ? Object.values(value) : [value])
+            .filter((id): id is number => typeof id === 'number' && id !== 0);
+        if (ids.length === 0) return;
+        try {
+            const { entities } = await findEntities({ ids });
+            found.value = new Map(entities.flatMap((e) => (e.id === null ? [] : [[e.id, e.name] as const])));
+        } catch {
+            // They stay shown by number.
+        }
+    },
+    { immediate: true },
+);
 
 /** An entity goes by its `id`, else by the number of an `entity_<n>` name. */
 const namesById = computed(() => {
@@ -37,7 +62,12 @@ const namesById = computed(() => {
         }
     };
     walk(scene.entities);
-    for (const [id, name] of numbered) if (!names.has(id)) names.set(id, name);
+    // A large scene shows a page: a number in a name there may be the explicit
+    // id of an entity outside it, so only the backend can tell.
+    if (scene.totalEntities === null) {
+        for (const [id, name] of numbered) if (!names.has(id)) names.set(id, name);
+    }
+    for (const [id, name] of found.value) if (!names.has(id)) names.set(id, name);
     return { names, all };
 });
 
@@ -54,11 +84,16 @@ function selected(id: unknown): string {
     return namesById.value.names.get(id) ?? `#${id}`;
 }
 
+/** A large scene lists only a page, so a named target outside it is no surprise. */
+function looksUnknown(value: string): boolean {
+    return scene.totalEntities === null || value.startsWith('#');
+}
+
 function optionsFor(id: unknown) {
     const value = selected(id);
     return options.value.some((o) => o.value === value)
         ? options.value
-        : [...options.value, { value, label: `${value} (not listed)` }];
+        : [...options.value, { value, label: looksUnknown(value) ? `${value} (not listed)` : value }];
 }
 
 /** The value to send for a picked option; an unlisted id is sent back as it is. */
@@ -110,7 +145,7 @@ function addRow(option: string) {
     <div class="flex items-start gap-2 py-0.5 text-xs">
         <span class="w-24 shrink-0 truncate text-editor-muted pt-1.5" :title="label">{{ label }}</span>
 
-        <Select
+        <EntityPicker
             v-if="!list"
             class="flex-1 min-w-0"
             data-testid="entity-ref"
@@ -122,7 +157,7 @@ function addRow(option: string) {
         <div v-else class="flex-1 min-w-0 flex flex-col gap-1">
             <div v-for="([key, value], index) in rows" :key="key" class="flex items-center gap-1">
                 <span class="shrink-0 max-w-16 truncate text-editor-muted" :title="key">{{ key }}</span>
-                <Select
+                <EntityPicker
                     class="flex-1 min-w-0"
                     data-testid="entity-ref-row"
                     :model-value="selected(value)"
@@ -147,7 +182,7 @@ function addRow(option: string) {
                     :placeholder="isMap ? 'name' : 'name (map)'"
                     data-testid="entity-ref-key"
                 />
-                <Select
+                <EntityPicker
                     class="flex-1 min-w-0"
                     data-testid="entity-ref-add"
                     :model-value="''"

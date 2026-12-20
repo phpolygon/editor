@@ -1,5 +1,6 @@
 /**
- * The mesh, material, shader, terrain and audio workspaces keep their open
+ * The mesh, material, shader, terrain and audio workspaces (and the textures
+ * the mesh import and the terrain bake write) keep their open
  * document in the page only, while other writers (MCP, another window) change
  * the same files. A workspace remembers the revision it loaded or wrote; saving
  * passes it back, so the backend refuses to overwrite a change nobody saw here.
@@ -9,7 +10,7 @@ import * as commands from '@/bridge/commands';
 import { useDialog } from '@/composables/useDialog';
 import { useToast } from '@/composables/useToast';
 
-export type AssetKind = 'mesh' | 'material' | 'shader' | 'terrain' | 'audio';
+export type AssetKind = 'mesh' | 'material' | 'shader' | 'terrain' | 'audio' | 'texture';
 
 /** The file a workspace document stands for, as the page last saw it. */
 export interface OpenedAsset {

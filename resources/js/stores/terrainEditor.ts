@@ -61,6 +61,7 @@ import {
 } from '@/terrain/entityTerrain';
 import type { EntityTerrainLink, EntityTerrainTarget } from '@/scene/entityAssets';
 import { useSceneStore } from '@/stores/scene';
+import { confirmEntityUnchanged, entityState, type EntityState } from '@/assets/entityGuard';
 import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 
 /**
@@ -121,6 +122,14 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
     // What is on disk under the open terrain, and under its baked material.
     const opened = shallowRef<OpenedAsset | null>(null);
     let bakedMaterial: OpenedAsset | null = null;
+    let bakedTexture: OpenedAsset | null = null;
+    // The linked entity's components as they were when its terrain was opened.
+    let linkedState: EntityState | null = null;
+
+    function linkedComponents(link: EntityTerrainLink): Record<string, null> {
+        const classes = [link.componentClass, link.colliderComponentClass, link.scatterComponentClass];
+        return Object.fromEntries(classes.filter((c): c is string => c !== null).map((c) => [c, null]));
+    }
 
     // Undo history of encoded snapshots. Encoded rather than raw buffers so a
     // deep history stays affordable: a 257x257 snapshot is ~180 KB of base64
@@ -472,6 +481,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         loadedAssetName.value = null;
         opened.value = null;
         bakedMaterial = null;
+        bakedTexture = null;
         linkedEntity.value = null;
         undoStack.length = 0;
         redoStack.length = 0;
@@ -527,6 +537,10 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
                 payload.materialId === `${payload.name}_terrain`
                     ? await openedAsset('material', payload.materialId)
                     : null;
+            // A reload keeps what was known of the texture: the file that changed is the terrain.
+            if (!reload) {
+                bakedTexture = bakedMaterial ? await openedAsset('texture', `${payload.name}_albedo`) : null;
+            }
         }
         return payload;
     }
@@ -550,6 +564,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
     function forgetDisk() {
         opened.value = null;
         bakedMaterial = null;
+        bakedTexture = null;
     }
 
     function clearEntityLink() {
@@ -590,15 +605,18 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         fromPayload(payload);
         opened.value = openedNow;
         bakedMaterial = null;
+        bakedTexture = null;
         loadedAssetName.value = target.assetName !== '' ? target.assetName : null;
         error.value = null;
 
-        linkedEntity.value = {
+        const link = {
             entity: target.entity,
             componentClass: target.componentClass,
             colliderComponentClass: target.colliderComponentClass,
             scatterComponentClass: target.scatterComponentClass,
         };
+        linkedState = await entityState(link.entity, linkedComponents(link));
+        linkedEntity.value = link;
     }
 
     /**
@@ -614,6 +632,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         const link = linkedEntity.value;
         if (!link) throw new Error('No entity is linked to the terrain editor');
 
+        await confirmEntityUnchanged(linkedState);
         const payload = toPayload();
         const saved = await save();
         // Without the asset the entity would lose the painted layers.
@@ -652,6 +671,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
 
         await scene.refreshHierarchy();
         dirty.value = false;
+        linkedState = await entityState(link.entity, linkedComponents(link));
 
         return { entity: link.entity, asset: saved.name };
     }
@@ -687,7 +707,10 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
             const dataUrl = await bakedImageToPngDataUrl(baked);
 
             const textureName = `${name.value}_albedo`;
-            const texture = await saveTexture(textureName, dataUrl);
+            const texture = await guardedSave('texture', textureName, bakedTexture, (expected) =>
+                saveTexture(textureName, dataUrl, expected),
+            );
+            bakedTexture = writtenAsset(textureName, texture);
 
             const materialIdValue = `${name.value}_terrain`;
             const material = {

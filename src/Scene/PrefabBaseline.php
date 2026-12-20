@@ -139,7 +139,9 @@ final class PrefabBaseline
                 continue;
             }
             $class = is_string($data['_class'] ?? null) ? $data['_class'] : $component::class;
-            $baseline[$class] = $data;
+            // The prefab's own ids mean nothing in the scene placing it: an
+            // instance neither inherits nor repeats them.
+            $baseline[$class] = EntityLinks::mapComponent($data, static fn (): ?int => null);
         }
 
         return $baseline;
@@ -182,9 +184,15 @@ final class PrefabBaseline
         }
 
         $node = ['name' => $declaration->getName(), 'components' => $components];
-        // Set when the prefab loads a document: its references go by these ids.
-        if ($declaration->getDocument() !== null && $declaration->getSourceId() !== null) {
-            $node = ['id' => $declaration->getSourceId()] + $node;
+        // Set when the prefab declares a document: its references go by these ids.
+        // The returned entity belongs to the placing side by now and keeps its
+        // inner id apart, on engines that know how to.
+        $id = method_exists($declaration, 'getPrefabSourceId') ? $declaration->getPrefabSourceId() : null;
+        if ($id === null && $declaration->getDocument() !== null) {
+            $id = $declaration->getSourceId();
+        }
+        if ($id !== null) {
+            $node = ['id' => $id] + $node;
         }
 
         $children = [];

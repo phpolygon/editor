@@ -208,6 +208,17 @@ describe('useSceneStore', () => {
             });
         });
 
+        it('says which references saving the prefab cleared', async () => {
+            openSession();
+            mocks.createPrefabClass.mockResolvedValue({
+                unresolvedReferences: [{ entity: 'Bulb', component: 'SignalSwitch', property: 'source' }],
+            });
+            const store = useSceneStore();
+            await store.openPrefab(PREFAB);
+
+            expect(await store.save()).toContain('Bulb.source');
+        });
+
         it('reports a hand-edited prefab as not writable', async () => {
             mocks.loadPrefabClass.mockResolvedValue({
                 editingPrefab: PREFAB,

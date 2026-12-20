@@ -28,6 +28,7 @@ final class AssetRevision
         'shader' => ['shaders', ['.vert.glsl', '.frag.glsl', '.shader.json']],
         'terrain' => ['terrains', ['.terrain.json']],
         'audio' => ['audio', ['.wav']],
+        'texture' => ['textures', ['.png']],
     ];
 
     /** The file name (without extension) a save command derives from a name. */

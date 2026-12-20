@@ -62,7 +62,9 @@ final class PrefabClassGenerator
     private array $imports = [];
 
     /**
-     * @param  array<string, mixed>  $entity  The authored subtree (name, components, children).
+     * @param  array<string, mixed>  $entity  The authored subtree (name, components, children). A
+     *                                        node with `_sourceId` is one the others refer to; see
+     *                                        {@see PrefabReferences}.
      */
     public function generate(array $entity, string $namespace, string $className): string
     {
@@ -156,7 +158,13 @@ final class PrefabClassGenerator
     private function renderRoot(array $entity): string
     {
         $indent = self::BODY_INDENT;
-        $lines = [$indent.'return $builder->entity($this->getInstanceName())'];
+        // Parts that refer to each other are a document of their own: the ids
+        // below then mean these entities, in every instance.
+        $document = $this->namesSources($entity);
+        $lines = [$indent.($document ? '$root = ' : 'return ').'$builder->entity($this->getInstanceName())'];
+        if (isset($entity['_sourceId'])) {
+            $lines[] = $indent.'    ->sourceId('.(int) $entity['_sourceId'].')';
+        }
 
         // The root transform is the instance's placement, not authored data.
         $lines[] = $indent.'    ->with(new Transform3D('
@@ -178,7 +186,29 @@ final class PrefabClassGenerator
             }
         }
 
-        return implode("\n", $lines).';';
+        $body = implode("\n", $lines).';';
+
+        return ! $document ? $body : implode("\n", [
+            $indent.'$builder->beginDocument();',
+            '',
+            $body,
+            '',
+            $indent.'$builder->endDocument();',
+            '',
+            $indent.'return $root;',
+        ]);
+    }
+
+    /** @param  array<string, mixed>  $entity */
+    private function namesSources(array $entity): bool
+    {
+        foreach ($this->childrenOf($entity) as $child) {
+            if ($this->namesSources($child)) {
+                return true;
+            }
+        }
+
+        return isset($entity['_sourceId']);
     }
 
     /**
@@ -193,6 +223,9 @@ final class PrefabClassGenerator
         $name = is_string($child['name'] ?? null) ? $child['name'] : 'Child';
 
         $lines = [$indent.'->child('.var_export($name, true).')'];
+        if (isset($child['_sourceId'])) {
+            $lines[] = $indent.'    ->sourceId('.(int) $child['_sourceId'].')';
+        }
 
         foreach ($this->componentsOf($child) as $component) {
             $lines[] = $indent.'    ->with('.$this->renderComponent($component).')';

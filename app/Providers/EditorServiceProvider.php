@@ -31,7 +31,9 @@ use PHPolygon\Editor\Command\DuplicateEntityCommand;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\Command\EvaluateProceduralMeshCommand;
 use PHPolygon\Editor\Command\ExpandSceneCommand;
+use PHPolygon\Editor\Command\FindEntitiesCommand;
 use PHPolygon\Editor\Command\GetAssetRevisionCommand;
+use PHPolygon\Editor\Command\GetComponentRevisionCommand;
 use PHPolygon\Editor\Command\GetComponentSchemaCommand;
 use PHPolygon\Editor\Command\GetEntitiesCommand;
 use PHPolygon\Editor\Command\GetEntityHierarchyCommand;
@@ -250,6 +252,8 @@ class EditorServiceProvider extends ServiceProvider
             $bus->register('update_properties', UpdatePropertiesCommand::class);
             $bus->register('get_entity_hierarchy', GetEntityHierarchyCommand::class);
             $bus->register('get_entities', GetEntitiesCommand::class);
+            $bus->register('find_entities', FindEntitiesCommand::class);
+            $bus->register('get_component_revision', GetComponentRevisionCommand::class);
             $bus->register('get_scene_instances', GetSceneInstancesCommand::class);
             $bus->register('undo', UndoCommand::class);
             $bus->register('redo', RedoCommand::class);

@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { confirmEntityUnchanged, entityState, type EntityState } from '@/assets/entityGuard';
 import { computed, ref, shallowRef, toRaw } from 'vue';
 import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 import {
@@ -250,6 +251,14 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         standsFor(null);
     }
 
+    // The linked entity's values as they were when its mesh was opened.
+    let linkedState: EntityState | null = null;
+
+    /** The properties applying writes, by kind of link. */
+    function appliedProperties(componentClass: string, kind: 'graph' | 'asset'): Record<string, string[]> {
+        return { [componentClass]: kind === 'graph' ? ['nodes', 'output'] : ['meshId'] };
+    }
+
     /**
      * Open the mesh of a scene entity in this workspace, and remember where it
      * came from so `applyToEntity()` can write the result back.
@@ -264,6 +273,8 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
     async function openForEntity(target: EntityMeshTarget) {
         error.value = null;
         linkedEntity.value = null;
+        // Taken before the content is read, so a change in between is noticed.
+        linkedState = await entityState(target.entity, appliedProperties(target.componentClass, target.kind));
 
         if (target.kind === 'graph') {
             editMode.value = false;
@@ -346,6 +357,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                 error.value = result.errors[0] ?? 'Invalid graph';
                 throw new Error(error.value);
             }
+            await confirmEntityUnchanged(linkedState);
             // Nodes and output describe one graph — write them as a single
             // undoable step so ctrl+Z cannot strand an output on stale nodes.
             await scene.updateProperties([
@@ -358,6 +370,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                     },
                 },
             ]);
+            linkedState = await entityState(link.entity, appliedProperties(link.componentClass, 'graph'));
             return { kind: 'graph' };
         }
 
@@ -373,6 +386,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
                 ? freeAssetName(`${base}_baked`)
                 : base;
 
+        await confirmEntityUnchanged(linkedState);
         const content = snapshot();
         const saved = await guardedSave('mesh', target, opened.value, (expected) =>
             saveRawMesh(target, baked, expected),
@@ -398,6 +412,7 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         // Re-pull the hierarchy so the viewport re-syncs even when the id it
         // already had is the one we just rewrote.
         await scene.refreshHierarchy();
+        linkedState = await entityState(link.entity, appliedProperties(link.componentClass, 'asset'));
 
         return { kind: 'asset', meshId: saved.name };
     }
@@ -450,7 +465,10 @@ export const useMeshEditorStore = defineStore('meshEditor', () => {
         for (const part of parts) {
             if (part.material) {
                 if (part.texture) {
-                    const tex = await saveTexture(part.texture.suggestedName, part.texture.dataUrl);
+                    const { suggestedName, dataUrl } = part.texture;
+                    const tex = await guardedSave('texture', suggestedName, null, (expected) =>
+                        saveTexture(suggestedName, dataUrl, expected),
+                    );
                     part.material.albedoTexture = tex.relativePath;
                 }
                 const material = part.material;
