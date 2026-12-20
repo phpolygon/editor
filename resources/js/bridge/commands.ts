@@ -516,6 +516,8 @@ export interface PrefabClassResult {
     namespace: string;
     path: string;
     replaced: boolean;
+    /** References the generated build() cannot express; they are empty in it. */
+    unresolvedReferences?: { entity: string; component: string; property: string }[];
 }
 
 /**

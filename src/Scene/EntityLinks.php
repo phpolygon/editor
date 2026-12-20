@@ -22,6 +22,9 @@ use ReflectionProperty;
  */
 final class EntityLinks
 {
+    /** @var array<string, array<string, array{positional: bool, nullable: bool}>> */
+    private static array $fields = [];
+
     /**
      * The reference properties of a component class, by serialized key.
      *
@@ -29,6 +32,9 @@ final class EntityLinks
      */
     public static function fields(string $componentClass): array
     {
+        if (isset(self::$fields[$componentClass])) {
+            return self::$fields[$componentClass];
+        }
         if (! class_exists($componentClass)) {
             return [];
         }
@@ -38,7 +44,7 @@ final class EntityLinks
             $fields[self::key($property)] = ['positional' => $ref->positional, 'nullable' => self::nullable($property)];
         }
 
-        return $fields;
+        return self::$fields[$componentClass] = $fields;
     }
 
     /**

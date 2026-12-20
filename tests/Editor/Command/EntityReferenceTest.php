@@ -8,6 +8,8 @@ use PHPolygon\Component\NameTag;
 use PHPolygon\Component\RouteFollower;
 use PHPolygon\Component\SignalSwitch;
 use PHPolygon\Component\SquadMember;
+use PHPolygon\Component\Transform2D;
+use PHPolygon\Component\Transform3D;
 use PHPolygon\Component\TransportRun;
 use PHPolygon\ECS\World;
 use PHPolygon\Editor\Command\SavePrefabCommand;
@@ -253,7 +255,14 @@ class EntityReferenceTest extends TestCase
             $properties[$property['name']] = $property;
         }
 
+        $this->assertSame('array', $properties['items']['type']);
         $this->assertTrue($properties['items']['entityRef']);
         $this->assertTrue($properties['items']['positional']);
+
+        foreach ([Transform2D::class, Transform3D::class] as $transform) {
+            foreach ((new InspectorMetadataExtractor)->extract($transform)->toArray()['properties'] as $property) {
+                $this->assertArrayNotHasKey('entityRef', $property, $property['name']);
+            }
+        }
     }
 }

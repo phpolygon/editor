@@ -82,6 +82,8 @@ function emitRows(next: [string, unknown][], map = isMap.value) {
 }
 
 function setRow(index: number, option: string) {
+    // Only a position or a name is worth keeping empty.
+    if (option === NONE && !props.positional && !isMap.value) return removeRow(index);
     const next: [string, unknown][] = rows.value.map(([key, value]) => [key, value]);
     const value = picked(option, next[index][1]);
     next[index][1] = value ?? 0;

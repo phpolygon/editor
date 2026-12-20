@@ -58,6 +58,16 @@ describe('EntityRefField', () => {
         expect(wrapper.emitted('update:modelValue')).toEqual([[['Lamp', 99]], [[3, 99, 'Lever']], [[99]]]);
     });
 
+    it('empties a positional slot but drops a plain list entry', () => {
+        const positional = field({ modelValue: [3, 99], list: true, positional: true });
+        const plain = field({ modelValue: [3, 99], list: true });
+        selects(positional)[0].vm.$emit('update:modelValue', ' none');
+        selects(plain)[0].vm.$emit('update:modelValue', ' none');
+
+        expect(positional.emitted('update:modelValue')).toEqual([[[0, 99]]]);
+        expect(plain.emitted('update:modelValue')).toEqual([[[99]]]);
+    });
+
     it('keeps the keys of a map', async () => {
         const wrapper = field({ modelValue: { head: 3 }, list: true });
         await wrapper.find('[data-testid="entity-ref-key"]').setValue('arm');

@@ -87,7 +87,10 @@ class InspectorMetadataExtractor
             }
 
             $refAttrs = $prop->getAttributes(EntityRef::class);
-            $entityRef = $refAttrs === [] ? null : $refAttrs[0]->newInstance();
+            // A transform's parent and children are the hierarchy, not something to pick.
+            $entityRef = $refAttrs === [] || in_array($prop->getName(), ['parentEntityId', 'childEntityIds'], true)
+                ? null
+                : $refAttrs[0]->newInstance();
 
             $properties[] = new PropertySchema(
                 name: $prop->getName(),
