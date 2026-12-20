@@ -5,15 +5,18 @@ param(
     [string] $PhpIni = '',
     [string] $Work = 'E:\ClaudeTemp\e2e-vio',
     [switch] $Visible,
-    [string] $Scenario = 'happy-path'
+    [string] $Scenario = 'happy-path',
+    # The application to run: the repository, or the app folder `native:vio:build` assembled.
+    [string] $App = ''
 )
 $ErrorActionPreference = 'Stop'
 # A visible window would open real modal dialogs, which no script can answer.
 if ($Visible -and $Scenario -eq 'native-dialogs') { throw 'native-dialogs runs headless only' }
 $repo = Resolve-Path "$PSScriptRoot\..\.."
 # The installed package, else a checkout next to the editor.
-$driver = "$repo\vendor\phpolygon\nativephp-vio\bin\nativephp-vio"
-if (-not (Test-Path $driver)) { $driver = Resolve-Path "$repo\..\nativephp-vio\bin\nativephp-vio" }
+$appDir = if ($App) { Resolve-Path $App } else { $repo }
+$driver = "$appDir\vendor\phpolygon\nativephp-vio\bin\nativephp-vio"
+if (-not $App -and -not (Test-Path $driver)) { $driver = Resolve-Path "$repo\..\nativephp-vio\bin\nativephp-vio" }
 
 foreach ($old in "$Work\project", "$Work\data", "$Work\driver.log") {
     if (Test-Path $old) { Remove-Item $old -Recurse -Force }
@@ -42,7 +45,7 @@ if ($Scenario -eq 'live-mcp') {
 
 $args = @()
 if ($PhpIni) { $args += '-c', $PhpIni }
-$args += $driver, $repo, "--scenario=$repo\tests\e2e-vio\$Scenario.php", "--data-dir=$Work\data", "--log=$Work\driver.log", '--debug'
+$args += $driver, $appDir,"--scenario=$repo\tests\e2e-vio\$Scenario.php", "--data-dir=$Work\data", "--log=$Work\driver.log", '--debug'
 if (-not $Visible) { $args += '--headless' }
 & $Php @args
 exit $LASTEXITCODE

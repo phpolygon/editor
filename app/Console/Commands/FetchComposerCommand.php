@@ -21,7 +21,8 @@ class FetchComposerCommand extends Command
 
     protected $description = 'Download composer.phar into bin/ so the built editor can install project dependencies';
 
-    private const URL = 'https://getcomposer.org/composer.phar';
+    // The stable channel: a development build of Composer failed under the static PHP.
+    private const URL = 'https://getcomposer.org/download/latest-stable/composer.phar';
 
     public function handle(): int
     {
