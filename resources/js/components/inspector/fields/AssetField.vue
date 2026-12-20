@@ -19,8 +19,11 @@ function onInput(e: Event) {
 
 async function browse() {
     try {
-        const data = await post<{ path: string }>('/assets/browse');
+        const data = await post<{ path: string; copied: boolean }>('/assets/browse');
         emit('update:modelValue', data.path);
+        if (data.copied) {
+            addToast(`Copied into the assets folder: ${data.path}`, 'info');
+        }
     } catch (e: any) {
         if (e?.message !== 'No file selected') {
             addToast(e?.message ?? 'Browse failed', 'error');

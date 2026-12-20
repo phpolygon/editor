@@ -77,7 +77,7 @@ function cancelRename() {
 
 // Context menu
 function onContextMenu(e: MouseEvent) {
-    select();
+    selectionStore.selectEntity(props.node.name);
     showContextMenu(e, [
         { label: 'Rename', action: () => startRename(), separator: false },
         {

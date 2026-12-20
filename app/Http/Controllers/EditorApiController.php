@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Native\Desktop\Dialog;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\AssetImporter;
 use PHPolygon\Editor\Project\ProjectImporter;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\RecentProjects;
@@ -315,7 +316,7 @@ class EditorApiController extends Controller
         return response()->json(['ok' => true, 'data' => ['stopping' => true]]);
     }
 
-    public function browseAsset(EditorContext $context): JsonResponse
+    public function browseAsset(EditorContext $context, AssetImporter $importer): JsonResponse
     {
         try {
             $assetsDir = $context->getAssetsDir();
@@ -336,14 +337,13 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No file selected'], 422);
         }
 
-        $assetsDir = Path::normalize($context->getAssetsDir());
-        $path = Path::normalize($path);
-        $relativePath = str_starts_with($path, $assetsDir.DIRECTORY_SEPARATOR)
-            ? ltrim(substr($path, strlen($assetsDir)), DIRECTORY_SEPARATOR)
-            : basename($path);
+        try {
+            $asset = $importer->reference($context->getAssetsDir(), $path);
+        } catch (\RuntimeException $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
+        }
 
-        // Store asset references with forward slashes so scenes stay portable.
-        return response()->json(['ok' => true, 'data' => ['path' => Path::toPortable($relativePath)]]);
+        return response()->json(['ok' => true, 'data' => $asset]);
     }
 
     public function assets(Request $request, EditorContext $context): JsonResponse
