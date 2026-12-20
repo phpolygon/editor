@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectAssetCache;
+use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
+use PHPolygon\Rendering\Material;
+use PHPolygon\Rendering\MaterialRegistry;
 use RuntimeException;
 
 /**
@@ -16,6 +22,8 @@ use RuntimeException;
  * what a MeshRenderer's materialId references; {@see GetMaterialCommand} reads
  * these files back so the viewport can render them.
  */
+#[CommandInfo('material', 'Save a material asset.')]
+#[Arg('material', 'object', required: true, description: 'Material data including id')]
 class SaveMaterialCommand implements CommandInterface
 {
     public const MATERIALS_SUBDIR = 'materials';
@@ -47,10 +55,37 @@ class SaveMaterialCommand implements CommandInterface
         $filePath = Path::join($dir, $sanitized.'.material.json');
         $relativePath = self::MATERIALS_SUBDIR.'/'.$sanitized.'.material.json';
 
-        $json = json_encode($material, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-        if ($json === false || file_put_contents($filePath, $json) === false) {
+        // A caller rarely knows every property of a material: what it does not
+        // send keeps the value it has, including properties the editor has
+        // never heard of. An existing file only gains a property whose value is
+        // not what the material has without it.
+        $original = is_file($filePath) ? (string) file_get_contents($filePath) : null;
+        $onDisk = $original === null ? null : json_decode($original, true);
+        if ($original !== null && ! is_array($onDisk)) {
+            throw new RuntimeException("{$relativePath} is not valid JSON; it was left unchanged.");
+        }
+        $registered = MaterialRegistry::get($sanitized);
+        $known = ProjectAssetCache::material($context->projectDir, $sanitized)
+            ?? ($registered === null ? [] : ProjectAssetCache::materialToArray($sanitized, $registered));
+        if ($onDisk === null) {
+            $material = array_replace($known, $material);
+        } else {
+            $implied = array_replace(ProjectAssetCache::materialToArray($sanitized, new Material), $known);
+            $material = array_replace($onDisk, array_filter(
+                $material,
+                static fn (mixed $value, string $key): bool => array_key_exists($key, $onDisk)
+                    || ! array_key_exists($key, $implied) || $implied[$key] != $value,
+                ARRAY_FILTER_USE_BOTH,
+            ));
+        }
+
+        if (file_put_contents($filePath, JsonFile::encode($material, $original)) === false) {
             throw new RuntimeException("Failed to write material file: {$filePath}");
         }
+
+        // As with meshes: the snapshot of a past build is preferred over this
+        // file, so a stale entry would keep the edit from ever showing up.
+        ProjectAssetCache::forget($context->projectDir, 'materials', $sanitized);
 
         return [
             'saved' => true,

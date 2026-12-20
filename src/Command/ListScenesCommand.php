@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectCode;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 
+#[CommandInfo('scene', 'List the scenes of the open project.')]
 class ListScenesCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */
@@ -54,7 +57,7 @@ class ListScenesCommand implements CommandInterface
     private function isScene(string $sceneFile, EditorContext $context): bool
     {
         try {
-            require_once $sceneFile;
+            ProjectCode::load($sceneFile, $context->projectDir);
             $class = SceneClassResolver::classFor($sceneFile, $context);
 
             return SceneClassResolver::isLoadableScene($class);

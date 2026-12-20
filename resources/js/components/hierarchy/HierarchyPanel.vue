@@ -10,6 +10,7 @@ const { addToast } = useToast();
 const newEntityName = ref('');
 const showInput = ref(false);
 const rootDragOver = ref(false);
+const search = ref('');
 
 async function addRootEntity() {
     if (!showInput.value) {
@@ -57,6 +58,18 @@ async function onRootDrop(e: DragEvent) {
 <template>
     <div class="flex flex-col h-full bg-editor-panel">
         <PanelHeader title="Hierarchy" />
+
+        <div v-if="sceneStore.totalEntities !== null" class="p-1 border-b border-editor-border" data-testid="large-scene">
+            <input
+                v-model="search"
+                class="w-full bg-editor-input border border-editor-border text-editor-text text-xs px-1 py-0.5 rounded focus:border-editor-accent focus:outline-none"
+                placeholder="Search name, component or prefab (Enter)"
+                @keyup.enter="sceneStore.searchEntities(search)"
+            />
+            <div class="text-[11px] text-editor-muted pt-1">
+                Large scene: {{ sceneStore.entities.length }} of {{ sceneStore.totalEntities.toLocaleString('en') }} entities listed. Prefab instances are drawn without their geometry.
+            </div>
+        </div>
 
         <div
             class="flex-1 overflow-y-auto p-1"

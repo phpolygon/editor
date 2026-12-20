@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('component', 'Add a component to an entity.')]
+#[Arg('entity', 'string', required: true, description: 'Entity name')]
+#[Arg('component', 'string', required: true, description: 'Fully qualified component class (see list_components)')]
 class AddComponentCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

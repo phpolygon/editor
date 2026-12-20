@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -13,6 +15,9 @@ use RuntimeException;
  * and resolved inside the meshes dir (no traversal). The stored payload's
  * `name` field is rewritten too, so the asset round-trips consistently.
  */
+#[CommandInfo('mesh', 'Rename a saved mesh asset.')]
+#[Arg('name', 'string', required: true, description: 'Current asset name')]
+#[Arg('newName', 'string', required: true)]
 class RenameMeshAssetCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

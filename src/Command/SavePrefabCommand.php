@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('prefab', 'Save an entity subtree as a JSON prefab.')]
+#[Arg('entityName', 'string', required: true)]
+#[Arg('prefabName', 'string', description: 'Defaults to the entity name')]
 class SavePrefabCommand implements CommandInterface
 {
     private const PREFABS_SUBDIR = 'prefabs';
@@ -30,6 +35,7 @@ class SavePrefabCommand implements CommandInterface
         if ($entity === null) {
             throw new RuntimeException("Entity not found: {$entityName}");
         }
+        $doc->assertComplete($entityName);
 
         $prefabName = is_string($this->args['prefabName'] ?? null) && $this->args['prefabName'] !== ''
             ? $this->args['prefabName']

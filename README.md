@@ -4,7 +4,7 @@ A desktop scene editor for the [PHPolygon](https://github.com/phpolygon/phpolygo
 
 ## Requirements
 
-- PHP 8.2+
+- PHP 8.5+ with ext-vio
 - Node.js 18+
 - Composer
 - The `phpolygon/phpolygon` engine package
@@ -30,6 +30,19 @@ composer native:dev
 # Frontend only
 npm run dev
 ```
+
+## MCP server
+
+`php artisan mcp:start editor` (stdio, see `.mcp.json`) drives the editor's command bus.
+
+While the editor window runs on the php-vio driver (`php artisan native:vio`), the server
+forwards to it: same open project and documents as on screen, changes appear live, and a
+command that would discard unsaved work is refused unless `discardUnsaved` is passed.
+Without a window it keeps its own documents; `editor_status` reports the `mode`.
+
+The window listens on a loopback port only and announces it, with a per-run token, in a
+per-user file (`%LOCALAPPDATA%\nativephp-vio\bridge`, or `NATIVEPHP_VIO_BRIDGE_DIR`).
+`EDITOR_MCP_WINDOW=false` turns it off. Start the server from the same checkout as the window.
 
 ## Testing
 
@@ -73,7 +86,7 @@ The editor opens PHPolygon game projects that contain a `phpolygon.project.json`
 
 ## Tech Stack
 
-- **Backend**: Laravel 11, PHP 8.2+
+- **Backend**: Laravel 13, PHP 8.5+
 - **Frontend**: Vue 3 (Composition API), Pinia, TypeScript, Tailwind CSS
 - **Desktop**: NativePHP (Electron)
 - **Build**: Vite

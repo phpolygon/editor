@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Rendering\Material;
@@ -14,6 +15,7 @@ use PHPolygon\Rendering\MaterialRegistry;
  * response, so the viewport can preload all materials with a single request
  * instead of one get_material per unique material. See {@see GetMeshesCommand}.
  */
+#[CommandInfo('material', 'All materials.')]
 class GetMaterialsCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -163,6 +163,9 @@ export const useProjectStore = defineStore('project', () => {
                     placeholder: 'D:\\path\\to\\projects',
                 });
             }
+            if (e instanceof ApiError && e.message === 'No folder selected') {
+                return null;
+            }
             throw e;
         }
     }

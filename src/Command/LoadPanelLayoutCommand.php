@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\UI\PanelLayout;
@@ -12,6 +14,8 @@ use RuntimeException;
 /**
  * Load a panel layout from disk and make it active.
  */
+#[CommandInfo('panel', 'Load a panel layout and make it active.')]
+#[Arg('name', 'string', required: true, description: 'Layout name')]
 class LoadPanelLayoutCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -9,10 +9,15 @@ use PHPolygon\Editor\Command\GetMaterialCommand;
 use PHPolygon\Editor\Command\ListMaterialAssetsCommand;
 use PHPolygon\Editor\Command\SaveMaterialCommand;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Project\ProjectManifest;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Registry\SystemRegistry;
+use PHPolygon\Rendering\Color;
+use PHPolygon\Rendering\Material;
 use PHPolygon\Scene\Transpiler\SceneTranspiler;
+use ReflectionClass;
+use ReflectionProperty;
 
 class MaterialCommandsTest extends TestCase
 {
@@ -46,6 +51,34 @@ class MaterialCommandsTest extends TestCase
     protected function tearDown(): void
     {
         $this->rrmdir($this->projectDir);
+    }
+
+    public function testEveryMaterialPropertySurvivesGetAndSave(): void
+    {
+        $material = new Material(albedo: Color::hex('#336699'), roughness: 0.25);
+        $array = ProjectAssetCache::materialToArray('brick', $material);
+        foreach ((new ReflectionClass(Material::class))->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+            $this->assertArrayHasKey($property->getName(), $array);
+        }
+
+        mkdir($this->projectDir.'/assets/materials');
+        $path = $this->projectDir.'/assets/materials/brick.material.json';
+        file_put_contents($path, json_encode($array + ['gameOnly' => ['keep' => 1]]));
+
+        // The editor UI only knows a few of the properties.
+        (new SaveMaterialCommand(['material' => ['id' => 'brick', 'roughness' => 0.9]]))->execute($this->context);
+
+        $saved = json_decode((string) file_get_contents($path), true);
+        $this->assertSame(0.9, $saved['roughness']);
+        $this->assertSame(['keep' => 1], $saved['gameOnly']);
+        $this->assertSame([], array_diff(array_keys($array), array_keys($saved)));
+
+        // A short file does not swell with defaults the caller sends back.
+        file_put_contents($path, json_encode(['id' => 'brick', 'roughness' => 0.25]));
+        (new SaveMaterialCommand(['material' => ['roughness' => 0.5, 'metallic' => 1.0] + $array]))->execute($this->context);
+        $saved = json_decode((string) file_get_contents($path), true);
+        $this->assertSame(['id', 'roughness', 'albedo', 'metallic'], array_values(array_intersect(['id', 'roughness', 'albedo', 'metallic'], array_keys($saved))));
+        $this->assertArrayNotHasKey('clearcoat', $saved);
     }
 
     /** @return array<string, mixed> */

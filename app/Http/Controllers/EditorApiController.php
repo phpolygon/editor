@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Services\GameBuildRunner;
+use App\Services\GameRunner;
+use App\Services\ProjectCodeLoader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Native\Desktop\Dialog;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\EditorContext;
-use PHPolygon\Editor\Project\ProjectAutoloader;
+use PHPolygon\Editor\Project\AssetImporter;
 use PHPolygon\Editor\Project\ProjectImporter;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\RecentProjects;
-use PHPolygon\Editor\Registry\ComponentRegistry;
+use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Support\Path;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -55,7 +57,6 @@ class EditorApiController extends Controller
     public function openProject(
         Request $request,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         $request->validate(['dir' => 'required|string']);
@@ -69,7 +70,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => "Directory not found: {$dir}"], 422);
         }
 
-        return $this->loadProject($dir, $loader, $registry, $recent);
+        return $this->loadProject($dir, $loader, $recent);
     }
 
     /**
@@ -81,13 +82,21 @@ class EditorApiController extends Controller
         return response()->json(['ok' => true, 'data' => ['recent' => $recent->prune()]]);
     }
 
+    /**
+     * Built by the container so it gets the bound client of a desktop driver; Dialog::new() in released
+     * nativephp/desktop creates its own Electron client.
+     */
+    private function dialog(): Dialog
+    {
+        return app(Dialog::class);
+    }
+
     public function openProjectDialog(
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Open PHPolygon Project')
                 ->folders()
                 ->button('Open')
@@ -108,29 +117,27 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No directory selected'], 422);
         }
 
-        return $this->loadProject($dir, $loader, $registry, $recent);
+        return $this->loadProject($dir, $loader, $recent);
     }
 
     public function importProject(
         Request $request,
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         $request->validate(['dir' => 'required|string']);
 
-        return $this->importAndLoad($request->input('dir'), $importer, $loader, $registry, $recent);
+        return $this->importAndLoad($request->input('dir'), $importer, $loader, $recent);
     }
 
     public function importProjectDialog(
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Import PHPolygon Project')
                 ->folders()
                 ->button('Import')
@@ -149,7 +156,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No directory selected'], 422);
         }
 
-        return $this->importAndLoad($dir, $importer, $loader, $registry, $recent);
+        return $this->importAndLoad($dir, $importer, $loader, $recent);
     }
 
     /**
@@ -161,7 +168,7 @@ class EditorApiController extends Controller
     public function pickFolder(): JsonResponse
     {
         try {
-            $dir = Dialog::new()
+            $dir = $this->dialog()
                 ->title('Select folder for the new project')
                 ->folders()
                 ->button('Select')
@@ -219,11 +226,101 @@ class EditorApiController extends Controller
         return response()->json(['ok' => true, 'data' => $runner->status((string) $request->input('id', ''))]);
     }
 
-    public function browseAsset(EditorContext $context): JsonResponse
+    /**
+     * Launch the open project for the Play button.
+     *
+     * The two failure modes worth catching up front are a project with no
+     * dependencies installed (the entry point would die on a missing
+     * `vendor/autoload.php`) and a missing entry point — both produce a
+     * cryptic PHP error deep in a detached log otherwise.
+     */
+    public function playStart(EditorContext $context, GameRunner $runner): JsonResponse
+    {
+        $projectDir = $context->projectDir;
+        if ($projectDir === '' || ! is_dir($projectDir)) {
+            return response()->json(['ok' => false, 'error' => 'No project is open'], 422);
+        }
+
+        if (! is_file(Path::join($projectDir, 'vendor/autoload.php'))) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'Project dependencies are not installed yet. Install them first.',
+            ], 422);
+        }
+
+        $command = $context->manifest->resolvedRunCommand();
+        if ($context->manifest->runCommand === ''
+            && ! is_file(Path::join($projectDir, 'game.php'))) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'No game.php in the project. Add one, or set "runCommand" in phpolygon.project.json.',
+            ], 422);
+        }
+
+        return response()->json(['ok' => true, 'data' => [
+            'playId' => $runner->start($projectDir, $command),
+            'command' => $command,
+        ]]);
+    }
+
+    public function playStatus(Request $request, GameRunner $runner): JsonResponse
+    {
+        return response()->json(['ok' => true, 'data' => $runner->status((string) $request->input('id', ''))]);
+    }
+
+    /**
+     * The running game's live ECS world, for the editor's play-mode viewport.
+     *
+     * The game exports it itself (`Engine::enableEditorSync()`); this only reads
+     * what is on disk. `since` lets the poll skip unchanged snapshots — the
+     * engine only re-exports when the world structurally advances, so most
+     * polls have nothing new to send.
+     *
+     * A game that does not enable sync returns `available: false`, which the UI
+     * reports rather than leaving the viewport silently showing authored state.
+     */
+    public function playWorld(Request $request, GameRunner $runner): JsonResponse
+    {
+        $world = $runner->world((string) $request->input('id', ''));
+        if ($world === null) {
+            return response()->json(['ok' => true, 'data' => ['available' => false]]);
+        }
+
+        $since = (int) $request->input('since', 0);
+        if ($since > 0 && $world['mtime'] <= $since) {
+            return response()->json(['ok' => true, 'data' => [
+                'available' => true,
+                'changed' => false,
+                'mtime' => $world['mtime'],
+            ]]);
+        }
+
+        /** @var list<array<string, mixed>> $entities */
+        $entities = is_array($world['data']['entities'] ?? null)
+            ? array_values($world['data']['entities'])
+            : [];
+
+        return response()->json(['ok' => true, 'data' => [
+            'available' => true,
+            'changed' => true,
+            'mtime' => $world['mtime'],
+            'entities' => EntityFormatter::nestComponents($entities),
+        ]]);
+    }
+
+    public function playStop(Request $request, GameRunner $runner): JsonResponse
+    {
+        $id = (string) $request->input('id', '');
+        $runner->stop($id !== '' ? $id : $runner->currentId());
+
+        return response()->json(['ok' => true, 'data' => ['stopping' => true]]);
+    }
+
+    public function browseAsset(EditorContext $context, AssetImporter $importer): JsonResponse
     {
         try {
             $assetsDir = $context->getAssetsDir();
-            $path = Dialog::new()
+            $path = $this->dialog()
                 ->title('Select Asset')
                 ->files()
                 ->defaultPath($assetsDir)
@@ -240,14 +337,13 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => 'No file selected'], 422);
         }
 
-        $assetsDir = Path::normalize($context->getAssetsDir());
-        $path = Path::normalize($path);
-        $relativePath = str_starts_with($path, $assetsDir.DIRECTORY_SEPARATOR)
-            ? ltrim(substr($path, strlen($assetsDir)), DIRECTORY_SEPARATOR)
-            : basename($path);
+        try {
+            $asset = $importer->reference($context->getAssetsDir(), $path);
+        } catch (\RuntimeException $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
+        }
 
-        // Store asset references with forward slashes so scenes stay portable.
-        return response()->json(['ok' => true, 'data' => ['path' => Path::toPortable($relativePath)]]);
+        return response()->json(['ok' => true, 'data' => $asset]);
     }
 
     public function assets(Request $request, EditorContext $context): JsonResponse
@@ -309,7 +405,6 @@ class EditorApiController extends Controller
         string $dir,
         ProjectImporter $importer,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         if (! is_dir($dir)) {
@@ -322,7 +417,7 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
-        $response = $this->loadProject($dir, $loader, $registry, $recent);
+        $response = $this->loadProject($dir, $loader, $recent);
 
         $payload = $response->getData(true);
         if (($payload['ok'] ?? false) === true) {
@@ -336,7 +431,6 @@ class EditorApiController extends Controller
     private function loadProject(
         string $dir,
         ProjectLoader $loader,
-        ComponentRegistry $registry,
         RecentProjects $recent,
     ): JsonResponse {
         try {
@@ -345,28 +439,20 @@ class EditorApiController extends Controller
             return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
-        // Store in session
+        // Another project's documents must not be saved into this one.
+        $previous = session('editor_project_dir');
+        if (! is_string($previous) || $previous === '' || realpath($previous) !== realpath($dir)) {
+            session()->forget(['editor_active_document', 'editor_active_ui', 'editor_active_panel_layout']);
+        }
         session(['editor_project_dir' => $dir]);
 
         // Remember it for the "Recent Projects" menu (survives restarts).
         $recent->add($dir, $manifest->name);
 
-        // Make the project's own classes loadable so component discovery below
-        // (and later scene loading) can resolve project-defined classes.
-        app(ProjectAutoloader::class)->register($dir, $manifest->psr4Roots);
-
-        // Scan components from project's PSR-4 roots
-        foreach ($manifest->psr4Roots as $namespace => $path) {
-            $fullPath = $dir.DIRECTORY_SEPARATOR.$path;
-            if (is_dir($fullPath)) {
-                $registry->scan($fullPath, $namespace);
-            }
-        }
-
-        // Also scan engine's built-in components
-        $engineComponentDir = dirname(__DIR__, 3).'/vendor/phpolygon/phpolygon/src/Component';
-        if (is_dir($engineComponentDir)) {
-            $registry->scan($engineComponentDir, 'PHPolygon\\Component\\');
+        try {
+            $components = app(ProjectCodeLoader::class)->open($dir, $manifest);
+        } catch (\Throwable $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 422);
         }
 
         // Clear singletons to rebuild with new project
@@ -377,7 +463,7 @@ class EditorApiController extends Controller
             'ok' => true,
             'data' => [
                 'manifest' => $manifest->toArray(),
-                'components' => $registry->toArray(),
+                'components' => $components,
                 'projectDir' => $dir,
             ],
         ]);

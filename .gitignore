@@ -32,5 +32,8 @@ yarn-error.log
 build-native.log
 php-bin-vio/
 
+# application folder and installer of the php-vio build
+/dist
+
 # bundled composer for the "new project" install step (fetched, not committed)
 /bin/composer.phar

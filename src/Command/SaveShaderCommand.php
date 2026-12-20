@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -19,6 +21,11 @@ use RuntimeException;
  *   Shader::register('id', new ShaderDefinition('…/id.vert.glsl', '…/id.frag.glsl'))
  * and references it via `new Material(shader: 'id')`.
  */
+#[CommandInfo('shader', 'Save vertex and fragment GLSL (and optionally the graph).')]
+#[Arg('name', 'string', required: true, description: 'Shader name')]
+#[Arg('vertex', 'string', required: true, description: 'GLSL source')]
+#[Arg('fragment', 'string', required: true, description: 'GLSL source')]
+#[Arg('graph', 'array')]
 class SaveShaderCommand implements CommandInterface
 {
     private const SHADERS_SUBDIR = 'shaders';

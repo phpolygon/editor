@@ -6,6 +6,7 @@ import { useProjectStore } from '@/stores/project';
 import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
 import { useToast } from '@/composables/useToast';
+import { useExternalStore } from '@/stores/external';
 import { get } from '@/bridge/api';
 import type { AssetFileEntry, AssetListResponse } from '@/types';
 
@@ -13,6 +14,7 @@ const projectStore = useProjectStore();
 const sceneStore = useSceneStore();
 const selectionStore = useSelectionStore();
 const { addToast } = useToast();
+const externalStore = useExternalStore();
 
 const currentPath = ref('');
 const files = ref<AssetFileEntry[]>([]);
@@ -96,6 +98,10 @@ function formatSize(bytes: number): string {
 watch(() => projectStore.opened, (opened) => {
     if (opened) fetchFiles();
 }, { immediate: true });
+
+watch(() => externalStore.filesRevision, () => {
+    if (projectStore.opened) fetchFiles(currentPath.value);
+});
 </script>
 
 <template>

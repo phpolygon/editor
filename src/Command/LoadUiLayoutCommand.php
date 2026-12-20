@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\Editor\UI\WidgetDocument;
@@ -12,6 +14,8 @@ use RuntimeException;
 /**
  * Load a UI layout from disk and make it the active document.
  */
+#[CommandInfo('ui', 'Load a UI layout and make it active.')]
+#[Arg('name', 'string', required: true, description: 'Layout name')]
 class LoadUiLayoutCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

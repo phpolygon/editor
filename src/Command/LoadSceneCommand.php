@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
-use PHPolygon\Editor\Scene\EntityFormatter;
+use PHPolygon\Editor\Project\ProjectCode;
+use PHPolygon\Editor\Scene\DeclarativeSceneFile;
+use PHPolygon\Editor\Scene\LargeScene;
 use PHPolygon\Editor\Scene\SceneClassResolver;
+use PHPolygon\Editor\Scene\SceneOrigin;
+use PHPolygon\Editor\Scene\SceneReader;
+use PHPolygon\Editor\Scene\SceneTwin;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\HeadlessEngine;
 use PHPolygon\Editor\Support\Path;
@@ -17,8 +24,13 @@ use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 
+#[CommandInfo('scene', 'Load a scene and make it the active document.')]
+#[Arg('sceneName', 'string', description: 'Scene name (see list_scenes)', oneOf: 'scene')]
+#[Arg('scene', 'string', description: 'Alias of sceneName', oneOf: 'scene')]
 class LoadSceneCommand implements CommandInterface
 {
+    private ?string $liveWorldWarning = null;
+
     /** @param array<string, mixed> $args */
     public function __construct(private readonly array $args = []) {}
 
@@ -48,7 +60,7 @@ class LoadSceneCommand implements CommandInterface
         if ($sceneName === $context->manifest->liveWorldScene
             && $context->manifest->liveWorldCommand !== ''
         ) {
-            $this->regenerateLiveWorld($context->manifest->liveWorldCommand, $jsonFile, $context->projectDir);
+            $this->liveWorldWarning = $this->regenerateLiveWorld($context->manifest->liveWorldCommand, $jsonFile, $context->projectDir);
         }
 
         // Prefer an exported JSON snapshot (`<name>.scene.json`) — it is already
@@ -65,7 +77,7 @@ class LoadSceneCommand implements CommandInterface
         }
 
         // Load the scene class declared in the file.
-        require_once $sceneFile;
+        ProjectCode::load($sceneFile, $context->projectDir);
 
         $className = SceneClassResolver::classFor($sceneFile, $context);
 
@@ -90,31 +102,66 @@ class LoadSceneCommand implements CommandInterface
         // engine facades (Locale for prompts/labels, Textures for baked assets),
         // so a headless engine must be booted first or the facade throws
         // "Facade engine not set". Cheap + side-effect-free (see HeadlessEngine).
-        HeadlessEngine::ensure();
+        // Game code names its files relative to the project root (assets it
+        // reads, caches it writes), as when the game runs.
+        $previous = (string) getcwd();
+        chdir($context->projectDir);
+        try {
+            HeadlessEngine::ensure();
 
-        $scene = new $className;
-        $data = $context->transpiler->toArray($scene);
+            $scene = new $className;
+            ['data' => $data, 'skipped' => $skipped] = SceneReader::read($scene);
 
-        // build() just populated the mesh/material registries; snapshot them so
-        // subsequent get_mesh / get_material requests (fresh, empty registries)
-        // can still serve assets the scene created imperatively.
-        ProjectAssetCache::capture($context->projectDir);
+            // build() just populated the mesh/material registries; snapshot them so
+            // subsequent get_mesh / get_material requests (fresh, empty registries)
+            // can still serve assets the scene created imperatively.
+            ProjectAssetCache::capture($context->projectDir);
+        } finally {
+            chdir($previous);
+        }
 
-        // The document keeps the flat, on-disk component shape; the frontend
-        // gets the nested shape it consumes for rendering and inspecting.
-        $context->setActiveDocument(new SceneDocument($data));
-        $data['entities'] = EntityFormatter::nestComponents($data['entities'] ?? []);
+        return $this->activate($context, $data, new SceneOrigin(
+            $sceneFile,
+            SceneOrigin::PHP,
+            md5_file($sceneFile) ?: null,
+            SceneOrigin::contentHash($data),
+            DeclarativeSceneFile::handWritten((string) file_get_contents($sceneFile)),
+            $skipped,
+        ));
+    }
+
+    /**
+     * Make the loaded data the active document and describe it to the caller.
+     *
+     * The document keeps the flat, on-disk component shape; the frontend gets
+     * the nested shape it consumes for rendering and inspecting.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function activate(EditorContext $context, array $data, SceneOrigin $origin): array
+    {
+        $document = new SceneDocument($data);
+        $document->setOrigin($origin);
+        $context->setActiveDocument($document);
+
+        $data = LargeScene::entities($data, is_array($data['entities'] ?? null) ? $data['entities'] : []);
+        $data['readOnly'] = $origin->saveRefusal();
+        $data['skippedComponents'] = $origin->skippedByClass();
+        if ($this->liveWorldWarning !== null) {
+            $data['warning'] = $this->liveWorldWarning;
+        }
 
         return $data;
     }
 
     /**
      * Run the project's headless world-exporter to (re)write the live-world
-     * snapshot at $outPath. Failures are swallowed: a missing PHP binary, a
-     * broken exporter, or a timeout must not break scene loading — the caller
-     * then falls back to a stale snapshot or the empty PHP scene.
+     * snapshot at $outPath. A missing PHP binary, a broken exporter or a
+     * timeout must not break scene loading: the caller then falls back to a
+     * stale snapshot or the empty PHP scene, and returns the reason.
      */
-    private function regenerateLiveWorld(string $command, string $outPath, string $projectDir): void
+    private function regenerateLiveWorld(string $command, string $outPath, string $projectDir): ?string
     {
         try {
             $process = Process::fromShellCommandline(
@@ -125,9 +172,14 @@ class LoadSceneCommand implements CommandInterface
                 60.0,
             );
             $process->run();
-        } catch (\Throwable) {
-            // best-effort — leave any existing snapshot in place
+            $error = $process->isSuccessful()
+                ? null
+                : (mb_strcut(trim($process->getErrorOutput()."\n".$process->getOutput()), 0, 600) ?: 'exit code '.$process->getExitCode());
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
         }
+
+        return $error === null ? null : "The live world export failed, so this may be outdated: {$error}";
     }
 
     /**
@@ -148,13 +200,21 @@ class LoadSceneCommand implements CommandInterface
             $data['name'] = $sceneName;
         }
 
-        // The document keeps the flat, on-disk component shape; the frontend
-        // gets the nested shape (mirrors the PHP-scene path).
-        $context->setActiveDocument(new SceneDocument($data));
-        $data['entities'] = EntityFormatter::nestComponents(
-            is_array($data['entities'] ?? null) ? $data['entities'] : [],
-        );
+        $live = $sceneName === $context->manifest->liveWorldScene && $context->manifest->liveWorldCommand !== '';
 
-        return $data;
+        $twin = SceneTwin::path($path, $data);
+        $readOnly = match (true) {
+            $live => 'it is exported from the running game and overwritten on the next load',
+            $twin !== null => SceneTwin::refusal($twin, $data, $context),
+            default => null,
+        };
+
+        return $this->activate($context, $data, new SceneOrigin(
+            $path,
+            SceneOrigin::JSON,
+            md5((string) $raw),
+            SceneOrigin::contentHash($data),
+            $readOnly,
+        ));
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\ProjectManifest;
@@ -24,14 +26,28 @@ use RuntimeException;
  * the PSR-4 boot class (\App\Game::start()), and game.php calls the same class,
  * so `php game.php` (dev) and the packaged PHAR start identically.
  */
+#[CommandInfo('project', 'Scaffold a new game project on disk (does not open it).')]
+#[Arg('name', 'string', required: true, description: 'Project name')]
+#[Arg('parentDir', 'string', required: true, description: 'Existing directory to create the project in')]
+#[Arg('namespace', 'string', default: 'App')]
+#[Arg('mode', 'string', default: '3d', description: '\'2d\' or \'3d\'')]
+#[Arg('identifier', 'string', description: 'Bundle id; derived from the name')]
+#[Arg('version', 'string', default: '1.0.0')]
+#[Arg('sceneName', 'string', default: 'MainScene')]
+#[Arg('width', 'int', default: 1280)]
+#[Arg('height', 'int', default: 720)]
+#[Arg('engineConstraint', 'string', default: CreateGameProjectCommand::DEFAULT_ENGINE_CONSTRAINT, description: 'Composer constraint for the engine')]
+#[Arg('extensions', 'array', description: 'PHP extensions of the build; engine defaults when omitted')]
+#[Arg('threading', 'bool', default: false)]
+#[Arg('steam', 'object', description: '{enabled: true, appId: \'123\', ...}')]
 class CreateGameProjectCommand implements CommandInterface
 {
     private const ENGINE_REPO = 'https://github.com/phpolygon/phpolygon';
 
-    private const DEFAULT_ENGINE_CONSTRAINT = '^0.35';
+    private const DEFAULT_ENGINE_CONSTRAINT = '^0.180';
 
     /** @var list<string> */
-    private const DEFAULT_EXTENSIONS = ['vio', 'glfw', 'mbstring', 'zip', 'phar'];
+    private const DEFAULT_EXTENSIONS = ['vio', 'mbstring', 'zip', 'phar'];
 
     /** @param array<string, mixed> $args */
     public function __construct(private readonly array $args = []) {}
@@ -202,15 +218,15 @@ class CreateGameProjectCommand implements CommandInterface
     {
         $is3DLiteral = $is3D ? 'true' : 'false';
         $systems = $is3D
-            ? <<<PHP
-                    \$commandList = \$engine->commandList3D ?? new RenderCommandList();
-                        \$engine->world->addSystem(new Transform3DSystem());
-                        \$engine->world->addSystem(new Camera3DSystem(\$commandList, self::VIEW_W, self::VIEW_H));
-                        \$engine->world->addSystem(new Renderer3DSystem(\$engine->renderer3D, \$commandList));
+            ? <<<'PHP'
+                    $commandList = $engine->commandList3D ?? new RenderCommandList();
+                        $engine->world->addSystem(new Transform3DSystem());
+                        $engine->world->addSystem(new Camera3DSystem($commandList, self::VIEW_W, self::VIEW_H));
+                        $engine->world->addSystem(new Renderer3DSystem($engine->renderer3D, $commandList));
                 PHP
-            : <<<PHP
+            : <<<'PHP'
                     // 2D systems — adjust to your game's needs.
-                        \$engine->world->addSystem(new Transform3DSystem());
+                        $engine->world->addSystem(new Transform3DSystem());
                 PHP;
         $use3D = $is3D
             ? "use PHPolygon\\Rendering\\RenderCommandList;\nuse PHPolygon\\System\\Camera3DSystem;\nuse PHPolygon\\System\\Renderer3DSystem;\n"
@@ -257,6 +273,23 @@ class CreateGameProjectCommand implements CommandInterface
                     \$engine->events->dispatch(new SceneLoaded('{$sceneName}', \$scene));
 
         {$systems}
+                    // Launched from the editor's Play button: mirror the live
+                    // world into the snapshot it hands us, so the editor can
+                    // show what is actually running. Unset otherwise — a
+                    // standalone or packaged run never syncs.
+                    \$editorSync = getenv('PHPOLYGON_EDITOR_SYNC');
+                    if (is_string(\$editorSync) && \$editorSync !== '') {
+                        // Stream mode publishes movement, which the default
+                        // reconcile mode cannot: moving an entity changes
+                        // component values without changing the world's
+                        // structure. Guarded so the project also runs against
+                        // engine versions that predate the mode.
+                        if (enum_exists(\\PHPolygon\\EditorSyncMode::class)) {
+                            \$engine->enableEditorSync(\$editorSync, 0.5, \\PHPolygon\\EditorSyncMode::Stream);
+                        } else {
+                            \$engine->enableEditorSync(\$editorSync);
+                        }
+                    }
                 });
 
                 \$engine->run();

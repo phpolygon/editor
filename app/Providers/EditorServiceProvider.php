@@ -2,29 +2,45 @@
 
 namespace App\Providers;
 
+use App\Mcp\Window\VioWindowGateway;
+use App\Mcp\Window\WindowGateway;
+use App\Mcp\Window\WindowRouter;
+use App\Services\IsolatedCommandRunner;
+use App\Services\SessionDocument;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
 use PHPolygon\Editor\Command\AddComponentCommand;
 use PHPolygon\Editor\Command\AddLayoutElementCommand;
 use PHPolygon\Editor\Command\AddWidgetCommand;
+use PHPolygon\Editor\Command\BakeTerrainMeshCommand;
 use PHPolygon\Editor\Command\BuildGamePackageCommand;
+use PHPolygon\Editor\Command\ConvertPrefabAssetCommand;
 use PHPolygon\Editor\Command\CreateEntityCommand;
 use PHPolygon\Editor\Command\CreateGameProjectCommand;
 use PHPolygon\Editor\Command\CreatePanelLayoutCommand;
+use PHPolygon\Editor\Command\CreatePrefabClassCommand;
 use PHPolygon\Editor\Command\CreatePrimitiveCommand;
 use PHPolygon\Editor\Command\CreateSceneCommand;
 use PHPolygon\Editor\Command\CreateSpriteCommand;
+use PHPolygon\Editor\Command\CreateTerrainEntityCommand;
 use PHPolygon\Editor\Command\CreateUiLayoutCommand;
 use PHPolygon\Editor\Command\DeleteEntityCommand;
 use PHPolygon\Editor\Command\DeleteMeshAssetCommand;
+use PHPolygon\Editor\Command\DeleteTerrainAssetCommand;
+use PHPolygon\Editor\Command\DuplicateEntityCommand;
 use PHPolygon\Editor\Command\EditorCommandBus;
 use PHPolygon\Editor\Command\EvaluateProceduralMeshCommand;
 use PHPolygon\Editor\Command\ExpandSceneCommand;
 use PHPolygon\Editor\Command\GetComponentSchemaCommand;
+use PHPolygon\Editor\Command\GetEntitiesCommand;
 use PHPolygon\Editor\Command\GetEntityHierarchyCommand;
+use PHPolygon\Editor\Command\GetSceneInstancesCommand;
 use PHPolygon\Editor\Command\GetMaterialCommand;
 use PHPolygon\Editor\Command\GetMaterialsCommand;
 use PHPolygon\Editor\Command\GetMeshCommand;
 use PHPolygon\Editor\Command\GetMeshesCommand;
+use PHPolygon\Editor\Command\GetPrefabBaselineCommand;
+use PHPolygon\Editor\Command\ImportGltfSceneCommand;
 use PHPolygon\Editor\Command\InstallProjectDependenciesCommand;
 use PHPolygon\Editor\Command\ListCodePrefabsCommand;
 use PHPolygon\Editor\Command\ListComponentsCommand;
@@ -35,11 +51,16 @@ use PHPolygon\Editor\Command\ListMeshesCommand;
 use PHPolygon\Editor\Command\ListPanelLayoutsCommand;
 use PHPolygon\Editor\Command\ListPrefabsCommand;
 use PHPolygon\Editor\Command\ListScenesCommand;
+use PHPolygon\Editor\Command\ListShaderAssetsCommand;
+use PHPolygon\Editor\Command\ListTerrainAssetsCommand;
 use PHPolygon\Editor\Command\ListUiLayoutsCommand;
 use PHPolygon\Editor\Command\ListWidgetTypesCommand;
 use PHPolygon\Editor\Command\LoadMeshAssetCommand;
 use PHPolygon\Editor\Command\LoadPanelLayoutCommand;
+use PHPolygon\Editor\Command\LoadPrefabClassCommand;
 use PHPolygon\Editor\Command\LoadSceneCommand;
+use PHPolygon\Editor\Command\LoadShaderAssetCommand;
+use PHPolygon\Editor\Command\LoadTerrainCommand;
 use PHPolygon\Editor\Command\LoadUiLayoutCommand;
 use PHPolygon\Editor\Command\RedoCommand;
 use PHPolygon\Editor\Command\RemoveComponentCommand;
@@ -51,6 +72,7 @@ use PHPolygon\Editor\Command\RenameMeshAssetCommand;
 use PHPolygon\Editor\Command\RenderUiLayoutCommand;
 use PHPolygon\Editor\Command\ReparentEntityCommand;
 use PHPolygon\Editor\Command\ReparentWidgetCommand;
+use PHPolygon\Editor\Command\RevertPrefabOverrideCommand;
 use PHPolygon\Editor\Command\SaveAudioCommand;
 use PHPolygon\Editor\Command\SaveMaterialCommand;
 use PHPolygon\Editor\Command\SaveMeshCommand;
@@ -58,6 +80,7 @@ use PHPolygon\Editor\Command\SavePanelLayoutCommand;
 use PHPolygon\Editor\Command\SavePrefabCommand;
 use PHPolygon\Editor\Command\SaveSceneCommand;
 use PHPolygon\Editor\Command\SaveShaderCommand;
+use PHPolygon\Editor\Command\SaveTerrainCommand;
 use PHPolygon\Editor\Command\SaveTextureCommand;
 use PHPolygon\Editor\Command\SaveUiLayoutCommand;
 use PHPolygon\Editor\Command\SetWidgetBindingCommand;
@@ -67,15 +90,19 @@ use PHPolygon\Editor\Command\SpawnPrefabCommand;
 use PHPolygon\Editor\Command\TranspileUiLayoutCommand;
 use PHPolygon\Editor\Command\UndoCommand;
 use PHPolygon\Editor\Command\UpdateLayoutElementCommand;
+use PHPolygon\Editor\Command\UpdatePropertiesCommand;
 use PHPolygon\Editor\Command\UpdatePropertyCommand;
 use PHPolygon\Editor\Command\UpdateWidgetPropertyCommand;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAutoloader;
+use PHPolygon\Editor\Project\ProjectCode;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\ProjectManifest;
 use PHPolygon\Editor\Project\RecentProjects;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Registry\SystemRegistry;
+use PHPolygon\Editor\Support\ProcessEnvironment;
+use PHPolygon\Editor\Window\PageState;
 use PHPolygon\Scene\Transpiler\SceneTranspiler;
 
 class EditorServiceProvider extends ServiceProvider
@@ -87,15 +114,23 @@ class EditorServiceProvider extends ServiceProvider
         // state is session-backed, so switch to an in-memory array store that
         // stays consistent for the lifetime of that process. HTTP requests keep
         // their configured driver.
-        if ($this->app->runningInConsole() && in_array('mcp:start', $_SERVER['argv'] ?? [], true)) {
+        if ($this->app->runningInConsole() && array_intersect(['mcp:start', 'editor:isolated'], $_SERVER['argv'] ?? []) !== []) {
             config(['session.driver' => 'array']);
         }
+
+        $this->app->singleton(PageState::class);
+        $this->app->singleton(WindowGateway::class, fn () => new VioWindowGateway(
+            base_path(),
+            (bool) config('nativephp-vio.bridge.enabled'),
+        ));
+        $this->app->singleton(WindowRouter::class);
 
         $this->app->singleton(ComponentRegistry::class);
         $this->app->singleton(SystemRegistry::class);
         $this->app->singleton(SceneTranspiler::class);
         $this->app->singleton(ProjectLoader::class);
         $this->app->singleton(ProjectAutoloader::class);
+        $this->app->singleton(IsolatedCommandRunner::class);
         $this->app->singleton(
             RecentProjects::class,
             fn () => new RecentProjects(storage_path('app/recent-projects.json')),
@@ -129,8 +164,13 @@ class EditorServiceProvider extends ServiceProvider
                 // scene would see an empty registry and render nothing editable.
                 // (NativePHP keeps one long-lived process, so its registry would
                 // already persist — this simply makes web mode behave the same.)
+                // Not when the classes in memory are another project's or outdated:
+                // loading more of them here would mix the two.
                 $registry = $app->make(ComponentRegistry::class);
-                foreach ($manifest->psr4Roots as $namespace => $path) {
+                $roots = ProjectCode::staleness($projectDir, $manifest->psr4Roots, $projectDir.'/'.$manifest->scenesPath) === ProjectCode::STALE
+                    ? []
+                    : $manifest->psr4Roots;
+                foreach ($roots as $namespace => $path) {
                     $fullPath = $projectDir.DIRECTORY_SEPARATOR.$path;
                     if (is_dir($fullPath)) {
                         $registry->scan($fullPath, $namespace);
@@ -153,18 +193,9 @@ class EditorServiceProvider extends ServiceProvider
             // Session-backed persistence so the active scene survives
             // between stateless HTTP requests (NativePHP keeps the process
             // alive and would not need this).
-            $ctx->loadDocumentArray = static function (): ?array {
-                $stored = session('editor_active_document');
-
-                return is_array($stored) ? $stored : null;
-            };
-            $ctx->persistDocumentArray = static function (?array $data): void {
-                if ($data === null) {
-                    session()->forget('editor_active_document');
-                } else {
-                    session(['editor_active_document' => $data]);
-                }
-            };
+            $documents = $app->make(SessionDocument::class);
+            $ctx->loadDocumentArray = $documents->load(...);
+            $ctx->persistDocumentArray = $documents->store(...);
 
             // Same session-backed persistence for the active UI layout.
             $ctx->loadWidgetArray = static function (): ?array {
@@ -198,7 +229,7 @@ class EditorServiceProvider extends ServiceProvider
         });
 
         $this->app->singleton(EditorCommandBus::class, function ($app) {
-            $bus = new EditorCommandBus($app->make(EditorContext::class));
+            $bus = new EditorCommandBus($app->make(EditorContext::class), $app->make(IsolatedCommandRunner::class));
 
             $bus->register('list_components', ListComponentsCommand::class);
             $bus->register('get_component_schema', GetComponentSchemaCommand::class);
@@ -211,10 +242,14 @@ class EditorServiceProvider extends ServiceProvider
             $bus->register('create_scene', CreateSceneCommand::class);
             $bus->register('create_entity', CreateEntityCommand::class);
             $bus->register('delete_entity', DeleteEntityCommand::class);
+            $bus->register('duplicate_entity', DuplicateEntityCommand::class);
             $bus->register('add_component', AddComponentCommand::class);
             $bus->register('remove_component', RemoveComponentCommand::class);
             $bus->register('update_property', UpdatePropertyCommand::class);
+            $bus->register('update_properties', UpdatePropertiesCommand::class);
             $bus->register('get_entity_hierarchy', GetEntityHierarchyCommand::class);
+            $bus->register('get_entities', GetEntitiesCommand::class);
+            $bus->register('get_scene_instances', GetSceneInstancesCommand::class);
             $bus->register('undo', UndoCommand::class);
             $bus->register('redo', RedoCommand::class);
             $bus->register('rename_entity', RenameEntityCommand::class);
@@ -228,9 +263,16 @@ class EditorServiceProvider extends ServiceProvider
             $bus->register('save_material', SaveMaterialCommand::class);
             $bus->register('list_material_assets', ListMaterialAssetsCommand::class);
             $bus->register('save_shader', SaveShaderCommand::class);
+            $bus->register('list_shader_assets', ListShaderAssetsCommand::class);
+            $bus->register('load_shader_asset', LoadShaderAssetCommand::class);
             $bus->register('create_primitive', CreatePrimitiveCommand::class);
             $bus->register('create_sprite', CreateSpriteCommand::class);
             $bus->register('save_prefab', SavePrefabCommand::class);
+            $bus->register('create_prefab_class', CreatePrefabClassCommand::class);
+            $bus->register('get_prefab_baseline', GetPrefabBaselineCommand::class);
+            $bus->register('revert_prefab_override', RevertPrefabOverrideCommand::class);
+            $bus->register('load_prefab_class', LoadPrefabClassCommand::class);
+            $bus->register('convert_prefab_asset', ConvertPrefabAssetCommand::class);
             $bus->register('spawn_prefab', SpawnPrefabCommand::class);
             $bus->register('spawn_code_prefab', SpawnCodePrefabCommand::class);
             $bus->register('list_prefabs', ListPrefabsCommand::class);
@@ -246,10 +288,19 @@ class EditorServiceProvider extends ServiceProvider
 
             // Mesh assets (mesh editor)
             $bus->register('save_mesh', SaveMeshCommand::class);
+            $bus->register('import_gltf_scene', ImportGltfSceneCommand::class);
             $bus->register('list_mesh_assets', ListMeshAssetsCommand::class);
             $bus->register('load_mesh_asset', LoadMeshAssetCommand::class);
             $bus->register('delete_mesh_asset', DeleteMeshAssetCommand::class);
             $bus->register('rename_mesh_asset', RenameMeshAssetCommand::class);
+
+            // Terrain assets (terrain editor)
+            $bus->register('save_terrain', SaveTerrainCommand::class);
+            $bus->register('load_terrain', LoadTerrainCommand::class);
+            $bus->register('list_terrain_assets', ListTerrainAssetsCommand::class);
+            $bus->register('delete_terrain_asset', DeleteTerrainAssetCommand::class);
+            $bus->register('bake_terrain_mesh', BakeTerrainMeshCommand::class);
+            $bus->register('create_terrain_entity', CreateTerrainEntityCommand::class);
 
             // UI layout (widget-tree) editing
             $bus->register('list_ui_layouts', ListUiLayoutsCommand::class);
@@ -292,6 +343,15 @@ class EditorServiceProvider extends ServiceProvider
         if (ini_get('memory_limit') !== '-1') {
             ini_set('memory_limit', '-1');
         }
+
+        // Building or converting a large world takes longer than a web
+        // request's default 30 seconds.
+        set_time_limit(0);
+
+        ServeCommand::$passthroughVariables = array_values(array_unique(
+            [...ServeCommand::$passthroughVariables, ...ProcessEnvironment::PASSTHROUGH],
+        ));
+        ProcessEnvironment::ensure(storage_path('framework/tmp'));
 
         // Point the project-scaffolding install step (InstallProjectDependencies
         // / composer install) at a bundled composer.phar when one ships in bin/,

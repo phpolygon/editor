@@ -28,7 +28,9 @@ final class PhpCommand
         }
 
         if (preg_match('/^php(?=\s|$)/i', $trimmed) === 1) {
-            return escapeshellarg(PHP_BINARY) . substr($trimmed, 3);
+            // Like the editor's own scene builds: a whole world needs more than
+            // the CLI's default limit. A -d given in the command still wins.
+            return escapeshellarg(PHP_BINARY) . ' -d memory_limit=-1' . substr($trimmed, 3);
         }
 
         return $command;

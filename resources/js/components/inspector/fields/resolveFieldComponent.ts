@@ -22,9 +22,13 @@ import QuaternionField from './QuaternionField.vue';
  */
 export function resolveFieldComponent(schema: PropertySchemaDTO): Component {
     // Sub-typed asset hints (e.g. 'asset:material') get a dedicated picker; a
-    // bare 'asset' or unhandled 'asset:*' falls through to the generic browser.
+    // bare 'asset' or unhandled 'asset:*' uses the generic file browser.
+    // 'asset:mesh' is a registry id, not a file, so it stays a plain field.
     if (schema.editorHint === 'asset:material') {
         return MaterialAssetField;
+    }
+    if (schema.editorHint?.startsWith('asset:') && schema.editorHint !== 'asset:mesh') {
+        return AssetField;
     }
 
     switch (schema.editorHint) {

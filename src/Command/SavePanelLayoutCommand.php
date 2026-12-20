@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -11,6 +12,7 @@ use RuntimeException;
 /**
  * Persist the active panel layout to its `*.layout.json` file.
  */
+#[CommandInfo('panel', 'Write the active panel layout.')]
 class SavePanelLayoutCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

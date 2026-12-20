@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
 /**
  * Rename an element of the active panel layout.
  */
+#[CommandInfo('panel', 'Rename a panel layout element.')]
+#[Arg('oldId', 'string', required: true)]
+#[Arg('newId', 'string', required: true)]
 class RenameLayoutElementCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Geometry\BoxMesh;
@@ -17,6 +19,10 @@ use PHPolygon\Rendering\Material;
 use PHPolygon\Rendering\MaterialRegistry;
 use RuntimeException;
 
+#[CommandInfo('entity', 'Add a primitive mesh entity to the active scene.')]
+#[Arg('type', 'string', required: true, description: 'box, sphere, cylinder or plane')]
+#[Arg('name', 'string', description: 'Defaults to the type')]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
 class CreatePrimitiveCommand implements CommandInterface
 {
     private const DEFAULT_MATERIAL_ID = 'editor_default_material';

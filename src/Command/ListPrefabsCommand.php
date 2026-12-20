@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 
 /**
@@ -14,6 +15,7 @@ use PHPolygon\Editor\EditorContext;
  * {@see SpawnPrefabCommand} expects, so a prefab picker can list then spawn
  * without any extra bookkeeping.
  */
+#[CommandInfo('prefab', 'List JSON prefabs under assets/prefabs/.')]
 class ListPrefabsCommand implements CommandInterface
 {
     private const PREFABS_SUBDIR = 'prefabs';

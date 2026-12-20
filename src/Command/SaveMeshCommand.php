@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -14,6 +17,11 @@ use RuntimeException;
  * shape ({name, nodes, output}) round-trips back into the mesh editor and can
  * later be attached to an entity's ProceduralMesh component.
  */
+#[CommandInfo('mesh', 'Save a mesh asset from a node graph or raw geometry.')]
+#[Arg('name', 'string', required: true, description: 'Asset name')]
+#[Arg('raw', 'object', description: 'Raw geometry', oneOf: 'geometry')]
+#[Arg('nodes', 'array', description: 'Procedural node graph', oneOf: 'geometry')]
+#[Arg('output', 'string', description: 'Output node id; required with nodes')]
 class SaveMeshCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';
@@ -60,6 +68,14 @@ class SaveMeshCommand implements CommandInterface
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         if ($json === false || file_put_contents($filePath, $json) === false) {
             throw new RuntimeException("Failed to write mesh file: {$filePath}");
+        }
+
+        // A raw mesh saved here is what the viewport resolves this id to. The
+        // per-project snapshot is preferred over the file, so a leftover entry
+        // from an import or an earlier scene build would keep serving the shape
+        // from before this edit — every time the scene is reopened.
+        if ($raw !== null) {
+            ProjectAssetCache::forget($context->projectDir, 'meshes', $sanitized);
         }
 
         return [
