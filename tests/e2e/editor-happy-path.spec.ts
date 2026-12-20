@@ -38,7 +38,9 @@ test('happy path: open project → load scene → create primitive → save pref
     await expect(page.getByRole('heading', { name: /Box/ }).or(page.getByText('Box', { exact: true }))).toBeVisible();
 
     // Save as prefab — fill the in-app dialog (replaced the native window.prompt).
-    await page.getByRole('button', { name: 'Prefab' }).click();
+    // Prefab is a menu; the JSON snapshot is the legacy entry since prefabs became PHP classes.
+    await page.getByRole('button', { name: 'Prefab', exact: true }).click();
+    await page.getByRole('menuitem', { name: /Save as JSON snapshot/ }).click();
     const prefabDialog = page.getByRole('dialog');
     await prefabDialog.getByRole('textbox').fill('TestPrefab');
     await prefabDialog.getByRole('button', { name: 'OK' }).click();

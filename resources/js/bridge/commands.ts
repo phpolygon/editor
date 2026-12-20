@@ -1,5 +1,6 @@
 import { post } from './api';
 import type {
+    ComponentData,
     ComponentListResponse,
     SceneData,
     HierarchyResponse,
@@ -36,8 +37,27 @@ export function expandScene(): Promise<SceneData & { expanded?: boolean }> {
     return cmd<SceneData & { expanded?: boolean }>('expand_scene', {});
 }
 
-export function saveScene(): Promise<{ saved: boolean }> {
-    return cmd<{ saved: boolean }>('save_scene');
+export interface SaveSceneResult {
+    saved: boolean | string;
+    format?: 'php' | 'json';
+    /** Set when the saved file could not carry some component values. */
+    warning?: string | null;
+    dropped?: { entity: string; component: string; properties: string[] }[];
+    /** Prefab instances expanded into entities (flattened saves only). */
+    flattened?: number;
+    /** Instances kept as references because their prefab could not be built. */
+    notFlattened?: string[];
+}
+
+/**
+ * Write the active scene.
+ *
+ * `flatten` expands prefab references into the entities they produce. It is a
+ * projection of the document, not a change to it — the editor still shows
+ * instances afterwards and a plain save restores the compact form.
+ */
+export function saveScene(options: { flatten?: boolean } = {}): Promise<SaveSceneResult> {
+    return cmd<SaveSceneResult>('save_scene', options);
 }
 
 export function listScenes(): Promise<{ scenes: string[] }> {
@@ -160,6 +180,33 @@ export function updateProperty(
     });
 }
 
+/** One entity's component properties, written as part of a batched edit. */
+export interface PropertyEdit {
+    entity: string;
+    component: string;
+    properties: Record<string, unknown>;
+}
+
+/**
+ * Write several properties — across one or more entities — as a single undoable
+ * step. A gizmo drag rewrites position/rotation/scale together, so sending them
+ * through `updateProperty` would leave three undo entries for one drag.
+ */
+export function updateProperties(edits: PropertyEdit[]): Promise<{ updated: number }> {
+    return cmd<{ updated: number }>('update_properties', { edits });
+}
+
+/**
+ * Copy entities next to the originals, with components and descendants.
+ *
+ * Takes the whole selection so it lands as one undo step.
+ */
+export function duplicateEntity(
+    entities: string[],
+): Promise<{ duplicated: string[]; from: string[] }> {
+    return cmd<{ duplicated: string[]; from: string[] }>('duplicate_entity', { entities });
+}
+
 export function getEntityHierarchy(): Promise<HierarchyResponse> {
     return cmd<HierarchyResponse>('get_entity_hierarchy');
 }
@@ -235,6 +282,16 @@ export function saveShader(
     graph: unknown,
 ): Promise<{ saved: boolean; name: string; vertexPath: string; fragmentPath: string; relativePath: string }> {
     return cmd('save_shader', { name, vertex, fragment, graph });
+}
+
+/** Saved shaders that kept their authoring graph, so they can be reopened. */
+export function listShaderAssets(): Promise<{ shaders: { name: string; path: string }[] }> {
+    return cmd('list_shader_assets', {});
+}
+
+/** Load a saved shader's authoring graph back into the shader editor. */
+export function loadShaderAsset(name: string): Promise<{ name: string; graph: unknown }> {
+    return cmd('load_shader_asset', { name });
 }
 
 export function assetFileUrl(relativePath: string): string {
@@ -421,6 +478,83 @@ export function savePrefab(
     return cmd('save_prefab', { entityName, prefabName });
 }
 
+export interface PrefabClassResult {
+    created: boolean;
+    class: string;
+    className: string;
+    namespace: string;
+    path: string;
+    replaced: boolean;
+}
+
+/**
+ * Save an entity subtree as a PHP prefab CLASS in the project.
+ *
+ * Unlike `savePrefab` (a JSON snapshot that gets copied into a scene), scenes
+ * reference the class and the engine rebuilds its geometry on load — so scenes
+ * stay compact and editing the prefab reaches every placement.
+ */
+export function createPrefabClass(
+    entityName: string,
+    options: { className?: string; namespace?: string; overwrite?: boolean } = {},
+): Promise<PrefabClassResult> {
+    return cmd<PrefabClassResult>('create_prefab_class', { entityName, ...options });
+}
+
+export interface PrefabBaselineResult {
+    class: string;
+    /** False when the prefab could not be built here — no override marks then. */
+    available: boolean;
+    components: ComponentData[];
+}
+
+export interface PrefabEditSession {
+    /** The prefab class whose contents are now the active document. */
+    editingPrefab: string;
+    name: string;
+    /** False when the class was hand-edited — saving would discard that work. */
+    writable: boolean;
+    entities: EntityNode[];
+}
+
+/**
+ * Open a prefab's own contents for editing. REPLACES the active document, so
+ * the caller saves the scene first.
+ */
+export function loadPrefabClass(prefabClass: string): Promise<PrefabEditSession> {
+    return cmd<PrefabEditSession>('load_prefab_class', { class: prefabClass });
+}
+
+/** Turn a legacy `assets/prefabs/*.prefab.json` snapshot into a prefab class. */
+export function convertPrefabAsset(
+    path: string,
+    options: { className?: string; overwrite?: boolean } = {},
+): Promise<PrefabClassResult & { from: string; converted: boolean }> {
+    return cmd<PrefabClassResult & { from: string; converted: boolean }>(
+        'convert_prefab_asset',
+        { path, ...options },
+    );
+}
+
+/** What a prefab produces on its own, to tell overrides from inherited values. */
+export function getPrefabBaseline(
+    target: { class?: string; entity?: string },
+): Promise<PrefabBaselineResult> {
+    return cmd<PrefabBaselineResult>('get_prefab_baseline', target);
+}
+
+/**
+ * Hand an overridden value back to the prefab. Omit `property` to drop the
+ * whole component's overrides.
+ */
+export function revertPrefabOverride(
+    entity: string,
+    component: string,
+    property?: string,
+): Promise<{ reverted: boolean }> {
+    return cmd<{ reverted: boolean }>('revert_prefab_override', { entity, component, property });
+}
+
 /** Save a generated WAV (base64, no data-URL prefix needed) to assets/audio/. */
 export function saveAudio(
     name: string,
@@ -541,4 +675,122 @@ export function renameMeshAsset(
     newName: string,
 ): Promise<{ renamed: boolean; name: string; path: string }> {
     return cmd('rename_mesh_asset', { name, newName });
+}
+
+// ── Terrain assets (terrain editor) ─────────────────────────────────────────
+
+/**
+ * Wire shape of a `.terrain.json` asset. `heights`, `splat` and `densityMap`
+ * are base64 payloads rather than number arrays: a 257x257 terrain is 66k
+ * samples, and sending those as JSON numbers costs roughly an order of
+ * magnitude more than the quantised binary form the engine stores anyway.
+ */
+export interface TerrainLayerPayload {
+    id: string;
+    name: string;
+    materialId: string;
+    uvScale: number;
+    minHeight: number;
+    maxHeight: number;
+    minSlope: number;
+    maxSlope: number;
+}
+
+export interface TerrainScatterPayload {
+    id: string;
+    name: string;
+    meshId: string;
+    materialId: string;
+    seed: number;
+    density: number;
+    densityMap: string;
+    minHeight: number;
+    maxHeight: number;
+    minSlope: number;
+    maxSlope: number;
+    minScale: number;
+    maxScale: number;
+    alignToNormal: boolean;
+    randomYaw: number;
+}
+
+export interface TerrainPayload {
+    name: string;
+    version?: number;
+    gridWidth: number;
+    gridDepth: number;
+    sizeX: number;
+    sizeZ: number;
+    minHeight: number;
+    maxHeight: number;
+    heights: string;
+    chunkSize: number;
+    materialId: string;
+    layers: TerrainLayerPayload[];
+    splat: string;
+    scatter: TerrainScatterPayload[];
+}
+
+export function saveTerrain(
+    terrain: TerrainPayload,
+): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
+    return cmd('save_terrain', terrain as unknown as Record<string, unknown>);
+}
+
+export function loadTerrain(name: string): Promise<TerrainPayload> {
+    return cmd('load_terrain', { name });
+}
+
+export function listTerrainAssets(): Promise<{ terrains: { name: string; path: string }[] }> {
+    return cmd('list_terrain_assets', {});
+}
+
+export function deleteTerrainAsset(name: string): Promise<{ deleted: boolean; name: string }> {
+    return cmd('delete_terrain_asset', { name });
+}
+
+export interface BakedTerrainMesh {
+    name: string;
+    chunkX: number;
+    chunkZ: number;
+    vertices: number[];
+    normals: number[];
+    uvs: number[];
+    indices: number[];
+    vertexCount: number;
+    triangleCount: number;
+    relativePath: string | null;
+}
+
+/**
+ * Build terrain geometry through the engine's own mesh builder — the
+ * authoritative counterpart to the client-side preview builder, and the way to
+ * export a terrain as plain mesh assets.
+ */
+export function bakeTerrainMesh(args: {
+    name?: string;
+    terrain?: TerrainPayload;
+    chunked?: boolean;
+    save?: boolean;
+    meshName?: string;
+}): Promise<{ terrain: string; chunked: boolean; saved: boolean; meshes: BakedTerrainMesh[] }> {
+    return cmd('bake_terrain_mesh', args as Record<string, unknown>);
+}
+
+/** Place a saved terrain into the active scene as an entity. */
+export function createTerrainEntity(args: {
+    name: string;
+    entityName?: string;
+    parent?: string | null;
+    collider?: boolean;
+    replace?: boolean;
+}): Promise<{
+    created: string;
+    terrain: string;
+    parent: string | null;
+    collider: boolean;
+    /** How many scatter sets were copied onto the entity's TerrainScatter. */
+    scatterSets: number;
+}> {
+    return cmd('create_terrain_entity', args as Record<string, unknown>);
 }

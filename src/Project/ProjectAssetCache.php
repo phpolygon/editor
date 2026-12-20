@@ -76,6 +76,30 @@ final class ProjectAssetCache
         self::writeCollection($projectDir, 'materials', $materials);
     }
 
+    /**
+     * Drop one asset from the snapshot.
+     *
+     * The snapshot is a copy of what a scene build produced, and the getters
+     * prefer it over the same id on disk. So when an asset is authored in the
+     * editor and written to `assets/`, the stale copy has to go — otherwise the
+     * edit is saved correctly and then hidden by the snapshot the next time the
+     * scene is opened. If the build really does own that id, the next scene load
+     * captures it again.
+     */
+    public static function forget(string $projectDir, string $kind, string $id): void
+    {
+        $subdir = self::dir($projectDir).DIRECTORY_SEPARATOR.$kind;
+        $path = $subdir.DIRECTORY_SEPARATOR.md5($id).'.json';
+        if (is_file($path)) {
+            @unlink($path);
+        }
+
+        $ids = array_values(array_filter(self::readIndex($projectDir, $kind), static fn (string $known): bool => $known !== $id));
+        if (is_dir($subdir)) {
+            @file_put_contents($subdir.DIRECTORY_SEPARATOR.'_index.json', json_encode($ids));
+        }
+    }
+
     /** @return array<string, mixed>|null */
     public static function material(string $projectDir, string $id): ?array
     {
@@ -169,11 +193,25 @@ final class ProjectAssetCache
             return;
         }
 
+        $previous = self::readIndex($projectDir, $kind);
+
         $ids = [];
         foreach ($items as $id => $data) {
             $id = (string) $id;
             $ids[] = $id;
             @file_put_contents($subdir.DIRECTORY_SEPARATOR.md5($id).'.json', json_encode($data));
+        }
+
+        // Drop what this snapshot no longer contains. The index alone would hide
+        // those entries from the bulk fetch, but their files would stay behind
+        // and keep answering a single get_mesh — so a mesh that moved out of the
+        // build (e.g. because it is served from assets/ now) would still come
+        // back in its old shape.
+        foreach (array_diff($previous, $ids) as $gone) {
+            $stale = $subdir.DIRECTORY_SEPARATOR.md5($gone).'.json';
+            if (is_file($stale)) {
+                @unlink($stale);
+            }
         }
 
         @file_put_contents($subdir.DIRECTORY_SEPARATOR.'_index.json', json_encode($ids));
