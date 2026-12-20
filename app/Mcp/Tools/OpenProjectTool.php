@@ -44,7 +44,9 @@ class OpenProjectTool extends Tool
         // Mirror EditorApiController::loadProject so the MCP process ends up in
         // the same state an HTTP "open project" would produce.
         $previous = session('editor_project_dir');
-        if (is_string($previous) && $previous !== '' && realpath($previous) !== realpath($dir)) {
+        $sameProject = is_string($previous) && $previous !== '' && realpath($previous) === realpath($dir);
+        $scene = is_string($previous) && $previous !== '' ? app(EditorContext::class)->getActiveDocument() : null;
+        if (! $sameProject) {
             session()->forget(['editor_active_document', 'editor_active_ui', 'editor_active_panel_layout']);
         }
         session(['editor_project_dir' => $dir]);
@@ -67,11 +69,18 @@ class OpenProjectTool extends Tool
         app()->forgetInstance(EditorContext::class);
         app()->forgetInstance(EditorCommandBus::class);
 
+        // Keep the very document on a reopen: the persisted form does not carry
+        // the unsaved flag.
+        if ($sameProject && $scene !== null) {
+            app(EditorContext::class)->setActiveDocument($scene);
+        }
+
         return Response::text(json_encode([
             'opened' => true,
             'projectDir' => $dir,
             'name' => $manifest->name,
             'componentCount' => count($registry->toArray()),
+            'discardedUnsavedScene' => ! $sameProject && $scene?->isDirty() ? $scene->getName() : null,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
     }
 

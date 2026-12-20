@@ -22,6 +22,7 @@ use RuntimeException;
  */
 #[CommandInfo('terrain', 'Save a terrain asset (heightmap, texture layers, scatter).')]
 #[Arg('name', 'string', required: true, description: 'Terrain name')]
+#[Arg('version', 'int', description: 'Format version as returned by load_terrain; ignored')]
 #[Arg('gridWidth', 'int', default: 129)]
 #[Arg('gridDepth', 'int', default: 129)]
 #[Arg('sizeX', 'number', default: 256.0)]

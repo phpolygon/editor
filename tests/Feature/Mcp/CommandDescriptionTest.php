@@ -99,7 +99,8 @@ class CommandDescriptionTest extends TestCase
                 $parser->getEndLine() - $parser->getStartLine() + 1,
             ));
             preg_match_all('/\$data\[\'(\w+)\'\]/', $body, $parsed);
-            $keys = [...$keys, ...$parsed[1]];
+            // `version` is part of what load_terrain returns, so a round trip sends it.
+            $keys = [...$keys, ...$parsed[1], 'version'];
         }
 
         $this->assertDoesNotMatchRegularExpression(
