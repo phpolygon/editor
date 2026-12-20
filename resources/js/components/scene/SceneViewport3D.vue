@@ -9,6 +9,7 @@ import { useSelectionStore } from '@/stores/selection';
 import { useTerrainEditorStore } from '@/stores/terrainEditor';
 import { useViewportStore } from '@/stores/viewport';
 import { useExternalStore } from '@/stores/external';
+import { buildSceneInstances } from '@/three/sceneInstances';
 import { EntitySync } from '@/three/entitySync';
 import { applyBrush, anchorAt, type StrokeAnchor } from '@/terrain/brushes';
 import { type Heightmap } from '@/terrain/heightmap';
@@ -41,9 +42,27 @@ const showingLiveWorld = computed(
 );
 
 /** What the viewport renders: the live world while playing, else the scene. */
-const renderEntities = computed(() =>
-    showingLiveWorld.value ? editorStore.liveEntities! : sceneStore.viewEntities,
-);
+const renderEntities = computed(() => {
+    if (showingLiveWorld.value) return editorStore.liveEntities!;
+    // A large scene is drawn from its packed instances, not entity by entity.
+    return sceneStore.totalEntities === null ? sceneStore.viewEntities : [];
+});
+
+let instanceRoot: THREE.Group | null = null;
+
+async function showInstances() {
+    const groups = sceneStore.instances;
+    const next = groups && !showingLiveWorld.value ? await buildSceneInstances(groups) : null;
+    // The scene may have changed while the meshes loaded.
+    if (groups !== sceneStore.instances || !scene) return;
+    if (instanceRoot) scene.remove(instanceRoot);
+    instanceRoot = next;
+    if (instanceRoot) {
+        scene.add(instanceRoot);
+        frameObject(instanceRoot);
+    }
+    invalidate();
+}
 
 let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
@@ -487,8 +506,13 @@ function focusOnSelection(): void {
  * far-flung landmarks/terminals come into view instead of just the spawn.
  */
 function frameAll(): boolean {
-    if (!entityRoot || !camera || !orbit) return false;
-    const box = new THREE.Box3().setFromObject(entityRoot);
+    const root = instanceRoot ?? entityRoot;
+    return root ? frameObject(root) : false;
+}
+
+function frameObject(root: THREE.Object3D): boolean {
+    if (!camera || !orbit) return false;
+    const box = new THREE.Box3().setFromObject(root);
     // Empty until the scene's geometry (or its async-expanded prefab preview)
     // has populated the tree — the caller retries on the next entity change.
     if (box.isEmpty()) return false;
@@ -760,6 +784,7 @@ function cleanup(): void {
     scene = null;
     camera = null;
     entityRoot = null;
+    instanceRoot = null;
 }
 
 watch(
@@ -788,6 +813,8 @@ watch(
     },
     { deep: true },
 );
+
+watch(() => [sceneStore.instances, showingLiveWorld.value], () => void showInstances());
 
 watch(
     () => selectionStore.selectedEntities,
@@ -850,6 +877,7 @@ watch(
 onMounted(() => {
     setup();
     bindSculptTarget();
+    void showInstances();
 });
 onBeforeUnmount(() => {
     void flushSculpt();

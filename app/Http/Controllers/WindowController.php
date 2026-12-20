@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Laravel\Mcp\Request as ToolRequest;
 use Laravel\Mcp\Response as ToolResponse;
 use PHPolygon\Editor\EditorContext;
-use PHPolygon\Editor\Scene\EntityFormatter;
+use PHPolygon\Editor\Scene\LargeScene;
 use PHPolygon\Editor\Window\DocumentState;
 use PHPolygon\Editor\Window\PageState;
 use PHPolygon\Editor\Window\UnsavedGuard;
@@ -118,11 +118,10 @@ class WindowController extends Controller
 
         return response()->json(['ok' => true, 'data' => [
             'revision' => $page->revision,
-            'scene' => $scene === null ? null : [
-                'name' => $scene->getName(),
-                'entities' => EntityFormatter::nestComponents($scene->getEntities()),
-                'unsaved' => $scene->isDirty(),
-            ],
+            'scene' => $scene === null ? null : LargeScene::entities(
+                ['name' => $scene->getName(), 'unsaved' => $scene->isDirty()],
+                $scene->getEntities(),
+            ),
             'ui' => $widgets === null ? null
                 : $widgets->toArray() + ['unsaved' => DocumentState::isUnsaved($context, 'ui')],
             'panel' => $panels === null ? null

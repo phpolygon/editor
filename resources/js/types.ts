@@ -27,6 +27,9 @@ export interface SceneData {
     name: string;
     entities: EntityNode[];
     dirty: boolean;
+    /** A large scene: `entities` is only the first page of `entityCount`. */
+    truncated?: boolean;
+    entityCount?: number;
     /** Why the loaded scene cannot be saved, or null. */
     readOnly?: string | null;
     /** Something went wrong without making the request fail. */

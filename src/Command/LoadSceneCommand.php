@@ -10,7 +10,7 @@ use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Project\ProjectCode;
 use PHPolygon\Editor\Scene\DeclarativeSceneFile;
-use PHPolygon\Editor\Scene\EntityFormatter;
+use PHPolygon\Editor\Scene\LargeScene;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\Scene\SceneReader;
@@ -136,11 +136,9 @@ class LoadSceneCommand implements CommandInterface
         $document->setOrigin($origin);
         $context->setActiveDocument($document);
 
-        $data['entities'] = EntityFormatter::nestComponents(
-            is_array($data['entities'] ?? null) ? $data['entities'] : [],
-        );
+        $data = LargeScene::entities($data, is_array($data['entities'] ?? null) ? $data['entities'] : []);
         $data['readOnly'] = $origin->saveRefusal();
-        $data['skippedComponents'] = $origin->skipped;
+        $data['skippedComponents'] = $origin->skippedByClass();
         if ($this->liveWorldWarning !== null) {
             $data['warning'] = $this->liveWorldWarning;
         }

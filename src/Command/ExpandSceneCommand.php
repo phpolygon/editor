@@ -8,6 +8,7 @@ use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Scene\EntityFormatter;
+use PHPolygon\Editor\Scene\LargeScene;
 use PHPolygon\Editor\Support\PhpCommand;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -49,9 +50,12 @@ class ExpandSceneCommand implements CommandInterface
 
         $command = $context->manifest->expandCommand;
         if ($command === '' || ! $this->hasPrefabRef($entities)) {
-            $data['entities'] = EntityFormatter::nestComponents($entities);
+            return LargeScene::entities($data, $entities);
+        }
+        if (LargeScene::count($entities) > LargeScene::LIMIT) {
+            $data['warning'] = 'This scene is too large for the prefab preview; prefab instances are shown without their geometry.';
 
-            return $data;
+            return LargeScene::entities($data, $entities);
         }
 
         $error = '';

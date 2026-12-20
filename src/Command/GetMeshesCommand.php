@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
@@ -18,6 +19,8 @@ use PHPolygon\Geometry\MeshRegistry;
  * them to one.
  */
 #[CommandInfo('mesh', 'Geometry of all meshes (large response).')]
+#[Arg('ids', 'array', default: null, description: 'Only these mesh ids')]
+#[Arg('encoding', 'string', default: 'json', description: '"base64" packs vertices, normals and uvs as float32 and indices as uint32, little-endian')]
 class GetMeshesCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */
@@ -49,6 +52,33 @@ class GetMeshesCommand implements CommandInterface
             }
         }
 
+        if (is_array($ids = $this->args['ids'] ?? null)) {
+            $byId = array_intersect_key($byId, array_flip(array_filter($ids, is_string(...))));
+        }
+        if (($this->args['encoding'] ?? null) === 'base64') {
+            $byId = array_map(self::packed(...), $byId);
+        }
+
         return ['meshes' => array_values($byId)];
+    }
+
+    /**
+     * @param  array<string, mixed>  $mesh
+     * @return array<string, mixed>
+     */
+    private static function packed(array $mesh): array
+    {
+        foreach (['vertices' => 'g*', 'normals' => 'g*', 'uvs' => 'g*', 'indices' => 'V*'] as $key => $format) {
+            if (is_array($mesh[$key] ?? null)) {
+                $packed = '';
+                // In chunks: a large mesh has more values than a call takes arguments.
+                foreach (array_chunk($mesh[$key], 4096) as $chunk) {
+                    $packed .= pack($format, ...$chunk);
+                }
+                $mesh[$key] = base64_encode($packed);
+            }
+        }
+
+        return $mesh;
     }
 }

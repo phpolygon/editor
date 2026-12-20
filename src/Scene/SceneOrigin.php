@@ -66,6 +66,25 @@ final class SceneOrigin
         return $this->readOnly === null ? null : "{$file} is read-only in the editor: {$this->readOnly}.";
     }
 
+    /**
+     * The skipped components per class, with a few of the entities that have
+     * one: a world can skip hundreds of the same.
+     *
+     * @return list<array{component: string, count: int, reason: string, entities: list<string>}>
+     */
+    public function skippedByClass(): array
+    {
+        $classes = [];
+        foreach ($this->skipped as ['component' => $class, 'entity' => $entity, 'reason' => $reason]) {
+            $classes[$class] ??= ['component' => $class, 'count' => 0, 'reason' => $reason, 'entities' => []];
+            if ($classes[$class]['count']++ < 3) {
+                $classes[$class]['entities'][] = $entity;
+            }
+        }
+
+        return array_values($classes);
+    }
+
     /** `Class1 (3x), Class2` for messages. */
     public function skippedSummary(): string
     {

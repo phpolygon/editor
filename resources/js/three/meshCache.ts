@@ -10,7 +10,22 @@ interface CacheEntry {
 const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, Promise<THREE.BufferGeometry | null>>();
 
-export function buildGeometry(data: MeshData): THREE.BufferGeometry {
+/** get_meshes can pack the arrays as base64 (float32, indices uint32). */
+function unpack(data: MeshData): MeshData {
+    if (typeof data.vertices !== 'string') return data;
+    const bytes = (packed: unknown) => Uint8Array.from(atob(packed as string), (c) => c.charCodeAt(0)).buffer;
+    const floats = (packed: unknown) => new Float32Array(bytes(packed)) as unknown as number[];
+    return {
+        ...data,
+        vertices: floats(data.vertices),
+        normals: floats(data.normals),
+        uvs: floats(data.uvs),
+        indices: Array.from(new Uint32Array(bytes(data.indices))),
+    };
+}
+
+export function buildGeometry(packed: MeshData): THREE.BufferGeometry {
+    const data = unpack(packed);
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.Float32BufferAttribute(data.vertices, 3));
     if (data.normals.length === data.vertices.length) {

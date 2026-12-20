@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
+import { ref, computed, shallowRef } from 'vue';
 import type { EntityNode } from '@/types';
 import * as commands from '@/bridge/commands';
 import { useProjectStore } from '@/stores/project';
@@ -91,6 +91,9 @@ export const useSceneStore = defineStore('scene', () => {
     const readOnly = ref<string | null>(null);
     /** A problem to tell the user about after a load. */
     const warning = ref<string | null>(null);
+    /** Set for a large scene, of which `entities` holds only a page. */
+    const totalEntities = ref<number | null>(null);
+    const instances = shallowRef<commands.SceneInstanceGroup[] | null>(null);
     const loading = ref(false);
     const sceneList = ref<string[]>([]);
     const mode = ref<SceneMode>('3d');
@@ -114,6 +117,7 @@ export const useSceneStore = defineStore('scene', () => {
 
     const entityCount = computed(() => {
         let count = 0;
+        if (totalEntities.value !== null) return totalEntities.value;
         const walk = (nodes: EntityNode[]) => {
             for (const n of nodes) {
                 count++;
@@ -151,7 +155,9 @@ export const useSceneStore = defineStore('scene', () => {
             // loadMesh/loadMaterial calls hit the cache instead of firing one
             // request each — the single-threaded dev server would otherwise
             // serialise hundreds of round-trips into ~tens of seconds.
-            await preloadAssets();
+            totalEntities.value = data.truncated ? (data.entityCount ?? 0) : null;
+            instances.value = null;
+            if (totalEntities.value === null) await preloadAssets();
             clearPrefabState(); // loading a scene leaves prefab editing behind
             sourceName.value = sceneName; // the file basename we loaded from
             name.value = data.name;
@@ -160,9 +166,14 @@ export const useSceneStore = defineStore('scene', () => {
             dirty.value = false;
             readOnly.value = data.readOnly ?? null;
             warning.value = data.warning ?? null;
-            await expandPreview();
-            // A code-prefab scene's expand may have produced fresh geometry.
-            await preloadAssets();
+            if (totalEntities.value === null) {
+                await expandPreview();
+                // A code-prefab scene's expand may have produced fresh geometry.
+                await preloadAssets();
+            } else {
+                previewEntities.value = null;
+                await loadInstances();
+            }
         } finally {
             loading.value = false;
         }
@@ -192,7 +203,30 @@ export const useSceneStore = defineStore('scene', () => {
      * A scene with no code prefabs clears the preview so the viewport falls back
      * to the authored entities.
      */
+    /** The viewport of a large scene: packed placements and only their meshes. */
+    async function loadInstances() {
+        try {
+            const { groups } = await commands.getSceneInstances();
+            const [meshes, materials] = await Promise.all([
+                commands.getPackedMeshes([...new Set(groups.map((g) => g.meshId))]),
+                commands.getMaterials(),
+            ]);
+            preloadMeshes(meshes.meshes ?? []);
+            preloadMaterials(materials.materials ?? []);
+            instances.value = groups;
+        } catch (e) {
+            warning.value = e instanceof Error ? e.message : 'The scene could not be drawn';
+        }
+    }
+
+    /** Show the entities of a large scene that match, or its first page. */
+    async function searchEntities(search: string) {
+        const data = await commands.getEntities(search);
+        entities.value = normaliseEntities(data.entities);
+    }
+
     async function expandPreview() {
+        if (totalEntities.value !== null) return;
         try {
             const data = await commands.expandScene();
             previewEntities.value = data.expanded ? normaliseEntities(data.entities) : null;
@@ -240,6 +274,8 @@ export const useSceneStore = defineStore('scene', () => {
             mode.value = resolveMode(data.name, entities.value);
             dirty.value = false;
             readOnly.value = null;
+            totalEntities.value = null;
+            instances.value = null;
             await fetchSceneList();
         } finally {
             loading.value = false;
@@ -303,9 +339,13 @@ export const useSceneStore = defineStore('scene', () => {
             entities.value = [];
             previewEntities.value = null;
             dirty.value = false;
+            totalEntities.value = null;
+            instances.value = null;
             return;
         }
-        await preloadAssets();
+        totalEntities.value = doc.truncated ? (doc.entityCount ?? 0) : null;
+        if (info.replaced || totalEntities.value === null) instances.value = null;
+        if (totalEntities.value === null) await preloadAssets();
         if (info.replaced) {
             const back = editingPrefab.value ? prefabReturnScene.value : sourceName.value;
             clearPrefabState();
@@ -321,7 +361,10 @@ export const useSceneStore = defineStore('scene', () => {
         entities.value = normaliseEntities(doc.entities);
         if (info.replaced) mode.value = resolveMode(doc.name, entities.value);
         dirty.value = doc.unsaved;
-        if (!editingPrefab.value) {
+        if (totalEntities.value !== null) {
+            previewEntities.value = null;
+            await loadInstances();
+        } else if (!editingPrefab.value) {
             await expandPreview();
             await preloadAssets();
         }
@@ -560,6 +603,9 @@ export const useSceneStore = defineStore('scene', () => {
         dirty,
         readOnly,
         warning,
+        totalEntities,
+        instances,
+        searchEntities,
         loading,
         sceneList,
         mode,

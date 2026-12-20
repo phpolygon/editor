@@ -37,6 +37,27 @@ export function expandScene(): Promise<SceneData & { expanded?: boolean }> {
     return cmd<SceneData & { expanded?: boolean }>('expand_scene', {});
 }
 
+export function getEntities(search: string, limit = 200): Promise<{ total: number; entities: EntityNode[] }> {
+    return cmd<{ total: number; entities: EntityNode[] }>('get_entities', { search, limit });
+}
+
+export interface SceneInstanceGroup {
+    meshId: string;
+    materialId: string;
+    count: number;
+    /** base64 float32: position xyz, rotation xyzw, scale xyz per instance. */
+    transforms: string;
+}
+
+export function getSceneInstances(): Promise<{ groups: SceneInstanceGroup[] }> {
+    return cmd<{ groups: SceneInstanceGroup[] }>('get_scene_instances', {});
+}
+
+/** Only the given meshes, with their arrays packed as base64. */
+export function getPackedMeshes(ids: string[]): Promise<{ meshes: MeshData[] }> {
+    return cmd<{ meshes: MeshData[] }>('get_meshes', { ids, encoding: 'base64' });
+}
+
 export interface SaveSceneResult {
     saved: boolean | string;
     format?: 'php' | 'json';
@@ -800,6 +821,8 @@ export function createTerrainEntity(args: {
 export interface ExternalScene {
     name: string;
     entities: EntityNode[];
+    truncated?: boolean;
+    entityCount?: number;
     unsaved: boolean;
 }
 
