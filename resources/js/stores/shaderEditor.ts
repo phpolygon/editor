@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
+import { useMaterialEditorStore } from '@/stores/materialEditor';
 import {
     emptyShaderGraph,
     generateEngineShaders,
@@ -35,6 +37,17 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
     // material to point at the shader once it is applied.
     const linkedEntity = ref<EntityShaderLink | null>(null);
 
+    // What is on disk under the open shader, and its graph as it was then.
+    const opened = shallowRef<OpenedAsset | null>(null);
+    const baseline = ref('');
+
+    function standsFor(asset: OpenedAsset | null, content = JSON.stringify(graph.value)) {
+        opened.value = asset;
+        baseline.value = content;
+    }
+
+    const unsaved = computed(() => opened.value !== null && JSON.stringify(graph.value) !== baseline.value);
+
     function setGraph(next: ShaderGraph) {
         graph.value = next;
     }
@@ -47,6 +60,7 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
         graph.value = emptyShaderGraph();
         error.value = null;
         linkedEntity.value = null;
+        standsFor(null);
     }
 
     function clearEntityLink() {
@@ -63,7 +77,12 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
 
     async function save() {
         const { vertex, fragment } = generateEngineShaders(graph.value);
-        const saved = await saveShader(name.value.trim() || 'shader', vertex, fragment, graph.value);
+        const shaderName = name.value.trim() || 'shader';
+        const content = JSON.stringify(graph.value);
+        const saved = await guardedSave('shader', shaderName, opened.value, (expected) =>
+            saveShader(shaderName, vertex, fragment, graph.value, expected),
+        );
+        standsFor(writtenAsset(saved.name, saved), content);
         name.value = saved.name;
         await refreshAssets();
         return saved;
@@ -72,10 +91,37 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
     /** Reopen a saved shader's authoring graph. */
     async function load(assetName: string) {
         linkedEntity.value = null;
+        const asset = await openedAsset('shader', assetName);
         const data = await loadShaderAsset(assetName);
         graph.value = asGraph(data.graph);
         name.value = data.name;
         error.value = null;
+        standsFor(asset);
+    }
+
+    async function reload(assetName: string) {
+        const asset = await openedAsset('shader', assetName);
+        const data = await loadShaderAsset(assetName);
+        // Never replace what was edited while the file was read.
+        if (unsaved.value) return;
+        graph.value = asGraph(data.graph);
+        error.value = null;
+        standsFor(asset);
+    }
+
+    function syncFromDisk() {
+        return syncAsset({
+            kind: 'shader',
+            opened: () => opened.value,
+            isDirty: () => unsaved.value,
+            reload,
+            gone: () => standsFor(null),
+        });
+    }
+
+    /** The project changed: the document no longer stands for a file of it. */
+    function forgetDisk() {
+        standsFor(null);
     }
 
     /** A stored graph is JSON — fall back to an empty graph if it is not one. */
@@ -114,6 +160,7 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
             await load(shaderName);
         } else {
             graph.value = emptyShaderGraph();
+            standsFor(null);
             name.value = shaderName !== '' && shaderName !== 'default' ? shaderName : `${target.materialId}_shader`;
         }
 
@@ -133,8 +180,10 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
 
         const saved = await save();
 
+        const before = await openedAsset('material', link.materialId);
         const material = await getMaterial(link.materialId);
-        await saveMaterial({ ...material, shader: saved.name });
+        const written = await saveMaterial({ ...material, shader: saved.name }, before?.revision);
+        useMaterialEditorStore().adoptShader(link.materialId, saved.name, before, writtenAsset(link.materialId, written));
         invalidateMaterial(link.materialId);
         await useSceneStore().refreshHierarchy();
 
@@ -156,5 +205,9 @@ export const useShaderEditorStore = defineStore('shaderEditor', () => {
         openForEntity,
         applyToEntity,
         clearEntityLink,
+        opened,
+        unsaved,
+        syncFromDisk,
+        forgetDisk,
     };
 });

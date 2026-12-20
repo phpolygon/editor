@@ -8,6 +8,7 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
+use PHPolygon\Editor\Support\AssetRevision;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -22,6 +23,7 @@ use RuntimeException;
 #[Arg('raw', 'object', description: 'Raw geometry', oneOf: 'geometry')]
 #[Arg('nodes', 'array', description: 'Procedural node graph', oneOf: 'geometry')]
 #[Arg('output', 'string', description: 'Output node id; required with nodes')]
+#[Arg('expectedRevision', 'string', description: 'Refuse when the file no longer has this revision (get_asset_revision)')]
 class SaveMeshCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';
@@ -57,6 +59,8 @@ class SaveMeshCommand implements CommandInterface
             $payload = ['name' => $sanitized, 'nodes' => $nodes, 'output' => $output];
         }
 
+        AssetRevision::assertExpected($context, 'mesh', $sanitized, $this->args['expectedRevision'] ?? null);
+
         $dir = Path::join($context->getAssetsDir(), self::MESHES_SUBDIR);
         if (! is_dir($dir) && ! mkdir($dir, 0o755, true) && ! is_dir($dir)) {
             throw new RuntimeException("Failed to create meshes directory: {$dir}");
@@ -80,6 +84,7 @@ class SaveMeshCommand implements CommandInterface
 
         return [
             'saved' => true,
+            'revision' => AssetRevision::of($context, 'mesh', $sanitized),
             'name' => $sanitized,
             'path' => $filePath,
             'relativePath' => $relativePath,

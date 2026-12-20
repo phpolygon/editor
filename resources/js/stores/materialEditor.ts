@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
+import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 import type { MaterialData } from '@/types';
 import { defaultMaterial, MATERIAL_PRESETS, type MaterialPresetName } from '@/material/presets';
 import { emptyMatGraph, evalMatGraph, type MatGraph } from '@/material/matGraph';
@@ -26,6 +27,19 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
     // Set when the workspace was opened from an entity's inspector, so
     // `applyToEntity()` can point that entity at the material it produced.
     const linkedEntity = ref<EntityMaterialLink | null>(null);
+
+    // What is on disk under the open material, and the material as it was then.
+    const opened = shallowRef<OpenedAsset | null>(null);
+    const baseline = ref('');
+
+    function standsFor(asset: OpenedAsset | null, content = JSON.stringify(material.value)) {
+        opened.value = asset;
+        baseline.value = content;
+    }
+
+    const unsaved = computed(
+        () => opened.value?.name === material.value.id && JSON.stringify(material.value) !== baseline.value,
+    );
 
     function clearEntityLink() {
         linkedEntity.value = null;
@@ -56,6 +70,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         material.value = defaultMaterial();
         currentPreset.value = 'default';
         linkedEntity.value = null;
+        standsFor(null);
     }
 
     async function refreshAssets() {
@@ -68,7 +83,11 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
 
     /** Persist the material, invalidate its cached viewport instance, refresh. */
     async function save() {
-        const saved = await saveMaterial(material.value);
+        const content = JSON.stringify(material.value);
+        const saved = await guardedSave('material', material.value.id, opened.value, (expected) =>
+            saveMaterial(material.value, expected),
+        );
+        standsFor(writtenAsset(saved.id, saved), content);
         invalidateMaterial(saved.id);
         await refreshAssets();
         return saved;
@@ -76,8 +95,51 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
 
     async function load(id: string) {
         linkedEntity.value = null;
+        const asset = await openedAsset('material', id);
         material.value = await getMaterial(id);
         currentPreset.value = null;
+        standsFor(asset);
+    }
+
+    async function reload(id: string) {
+        const asset = await openedAsset('material', id);
+        const loaded = await getMaterial(id);
+        // Never replace what was edited while the file was read.
+        if (unsaved.value) return;
+        graphMode.value = false;
+        material.value = { ...defaultMaterial(), ...loaded, id: loaded.id };
+        currentPreset.value = null;
+        standsFor(asset);
+        invalidateMaterial(id);
+    }
+
+    function syncFromDisk() {
+        return syncAsset({
+            kind: 'material',
+            opened: () => opened.value,
+            isDirty: () => unsaved.value,
+            reload,
+            gone: () => standsFor(null),
+        });
+    }
+
+    /** The project changed: the document no longer stands for a file of it. */
+    function forgetDisk() {
+        standsFor(null);
+    }
+
+    /**
+     * Another workspace pointed a material at a shader. If it is the one open
+     * here and was current before, take the change over so saving keeps it.
+     */
+    function adoptShader(id: string, shader: string, before: OpenedAsset | null, after: OpenedAsset) {
+        if (opened.value?.name !== after.name || opened.value.revision !== before?.revision) return;
+        const wasClean = !unsaved.value;
+        material.value = { ...material.value, id, shader };
+        const content = wasClean
+            ? JSON.stringify(material.value)
+            : JSON.stringify({ ...JSON.parse(baseline.value), shader });
+        standsFor(after, content);
     }
 
     /**
@@ -94,6 +156,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         linkedEntity.value = null;
 
         const id = target.materialId !== '' ? target.materialId : `${target.entity}_mat`;
+        const asset = await openedAsset('material', id);
         try {
             const loaded = await getMaterial(id);
             if (!loaded) throw new Error(`Unknown material: ${id}`);
@@ -106,6 +169,7 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
             currentPreset.value = 'default';
         }
         graphMode.value = false;
+        standsFor(asset);
 
         linkedEntity.value = { entity: target.entity, componentClass: target.componentClass };
     }
@@ -143,5 +207,10 @@ export const useMaterialEditorStore = defineStore('materialEditor', () => {
         clearEntityLink,
         setGraphMode,
         setGraph,
+        opened,
+        unsaved,
+        syncFromDisk,
+        forgetDisk,
+        adoptShader,
     };
 });

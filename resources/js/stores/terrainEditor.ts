@@ -61,6 +61,7 @@ import {
 } from '@/terrain/entityTerrain';
 import type { EntityTerrainLink, EntityTerrainTarget } from '@/scene/entityAssets';
 import { useSceneStore } from '@/stores/scene';
+import { guardedSave, openedAsset, syncAsset, writtenAsset, type OpenedAsset } from '@/assets/diskGuard';
 
 /**
  * State for the terrain workspace.
@@ -116,6 +117,10 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
     const dirty = ref(false);
     const busy = ref(false);
     const error = ref<string | null>(null);
+
+    // What is on disk under the open terrain, and under its baked material.
+    const opened = shallowRef<OpenedAsset | null>(null);
+    let bakedMaterial: OpenedAsset | null = null;
 
     // Undo history of encoded snapshots. Encoded rather than raw buffers so a
     // deep history stays affordable: a 257x257 snapshot is ~180 KB of base64
@@ -465,6 +470,8 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         materialId.value = '';
         chunkSize.value = 32;
         loadedAssetName.value = null;
+        opened.value = null;
+        bakedMaterial = null;
         linkedEntity.value = null;
         undoStack.length = 0;
         redoStack.length = 0;
@@ -493,8 +500,12 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
     }
 
     async function save() {
-        const result = await withBusy(() => saveTerrain(toPayload()));
+        const payload = toPayload();
+        const result = await withBusy(() =>
+            guardedSave('terrain', payload.name, opened.value, (expected) => saveTerrain(payload, expected)),
+        );
         if (result) {
+            opened.value = writtenAsset(result.name, result);
             loadedAssetName.value = result.name;
             name.value = result.name;
             dirty.value = false;
@@ -503,14 +514,42 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         return result;
     }
 
-    async function load(assetName: string) {
-        linkedEntity.value = null;
+    async function load(assetName: string, reload = false) {
+        if (!reload) linkedEntity.value = null;
+        const asset = await openedAsset('terrain', assetName);
         const payload = await withBusy(() => loadTerrain(assetName));
-        if (payload) {
+        // A reload never replaces what was edited while the file was read.
+        if (payload && !(reload && dirty.value)) {
             fromPayload(payload);
             loadedAssetName.value = payload.name;
+            opened.value = asset;
+            bakedMaterial =
+                payload.materialId === `${payload.name}_terrain`
+                    ? await openedAsset('material', payload.materialId)
+                    : null;
         }
         return payload;
+    }
+
+    function syncFromDisk() {
+        return syncAsset({
+            kind: 'terrain',
+            opened: () => opened.value,
+            // A linked terrain takes its shape from the entity, not the file.
+            isDirty: () => dirty.value || linkedEntity.value !== null,
+            reload: (assetName) => load(assetName, true),
+            gone: () => {
+                opened.value = null;
+                loadedAssetName.value = null;
+                dirty.value = true;
+            },
+        });
+    }
+
+    /** The project changed: the document no longer stands for a file of it. */
+    function forgetDisk() {
+        opened.value = null;
+        bakedMaterial = null;
     }
 
     function clearEntityLink() {
@@ -537,6 +576,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
             target.scatterSets as TerrainPayload['scatter'],
         );
 
+        const openedNow = target.assetName !== '' ? await openedAsset('terrain', target.assetName) : null;
         if (target.assetName !== '') {
             const asset = await withBusy(() => loadTerrain(target.assetName));
             if (asset && gridsMatch(asset, payload)) {
@@ -548,6 +588,8 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         }
 
         fromPayload(payload);
+        opened.value = openedNow;
+        bakedMaterial = null;
         loadedAssetName.value = target.assetName !== '' ? target.assetName : null;
         error.value = null;
 
@@ -574,7 +616,9 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
 
         const payload = toPayload();
         const saved = await save();
-        if (saved) payload.name = saved.name;
+        // Without the asset the entity would lose the painted layers.
+        if (!saved) throw new Error(error.value ?? 'The terrain was not saved');
+        payload.name = saved.name;
 
         const scene = useSceneStore();
         const edits = [
@@ -609,7 +653,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         await scene.refreshHierarchy();
         dirty.value = false;
 
-        return { entity: link.entity, asset: saved?.name ?? null };
+        return { entity: link.entity, asset: saved.name };
     }
 
     async function remove(assetName: string) {
@@ -646,7 +690,7 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
             const texture = await saveTexture(textureName, dataUrl);
 
             const materialIdValue = `${name.value}_terrain`;
-            await saveMaterial({
+            const material = {
                 id: materialIdValue,
                 albedo: { r: 1, g: 1, b: 1, a: 1 },
                 roughness: 0.9,
@@ -663,7 +707,11 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
                 useEnvironmentMap: true,
                 normalPattern: null,
                 surfacePattern: null,
-            });
+            };
+            const written = await guardedSave('material', materialIdValue, bakedMaterial, (expected) =>
+                saveMaterial(material, expected),
+            );
+            bakedMaterial = writtenAsset(materialIdValue, written);
 
             materialId.value = materialIdValue;
             dirty.value = true;
@@ -792,6 +840,9 @@ export const useTerrainEditorStore = defineStore('terrainEditor', () => {
         bake,
         bakeLayers,
         placeInScene,
+        opened,
+        syncFromDisk,
+        forgetDisk,
         // testing seam
         cloneHeightmap,
     };

@@ -8,6 +8,7 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
+use PHPolygon\Editor\Support\AssetRevision;
 use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\Rendering\Material;
@@ -24,6 +25,7 @@ use RuntimeException;
  */
 #[CommandInfo('material', 'Save a material asset.')]
 #[Arg('material', 'object', required: true, description: 'Material data including id')]
+#[Arg('expectedRevision', 'string', description: 'Refuse when the file no longer has this revision (get_asset_revision)')]
 class SaveMaterialCommand implements CommandInterface
 {
     public const MATERIALS_SUBDIR = 'materials';
@@ -46,6 +48,8 @@ class SaveMaterialCommand implements CommandInterface
 
         // Keep the stored id in lockstep with the filename it's addressed by.
         $material['id'] = $sanitized;
+
+        AssetRevision::assertExpected($context, 'material', $sanitized, $this->args['expectedRevision'] ?? null);
 
         $dir = Path::join($context->getAssetsDir(), self::MATERIALS_SUBDIR);
         if (! is_dir($dir) && ! mkdir($dir, 0o755, true) && ! is_dir($dir)) {
@@ -89,6 +93,7 @@ class SaveMaterialCommand implements CommandInterface
 
         return [
             'saved' => true,
+            'revision' => AssetRevision::of($context, 'material', $sanitized),
             'id' => $sanitized,
             'path' => $filePath,
             'relativePath' => $relativePath,

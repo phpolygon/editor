@@ -177,7 +177,7 @@ describe('useMeshEditorStore — entity round trip', () => {
             normals: MESH.normals,
             uvs: MESH.uvs,
             indices: MESH.indices,
-        });
+        }, 'absent');
         // The viewport caches by id, so the new geometry has to be seeded.
         expect(setMeshMock).toHaveBeenCalledWith('crate', expect.objectContaining({ id: 'crate', vertices: MESH.vertices }));
         expect(mocks.updateProperty).toHaveBeenCalledWith(
@@ -199,7 +199,7 @@ describe('useMeshEditorStore — entity round trip', () => {
 
         const result = await store.applyToEntity();
 
-        expect(mocks.saveRawMesh).toHaveBeenCalledWith('crate_baked', expect.anything());
+        expect(mocks.saveRawMesh).toHaveBeenCalledWith('crate_baked', expect.anything(), 'absent');
         expect(result.meshId).toBe('crate_baked');
         expect(mocks.updateProperty).toHaveBeenCalledWith(
             'Crate',
@@ -220,7 +220,7 @@ describe('useMeshEditorStore — entity round trip', () => {
         mocks.listMeshAssets.mockResolvedValue({ meshes: [{ name: 'crate', path: 'crate.mesh.json' }] });
         await store.applyToEntity();
 
-        expect(mocks.saveRawMesh).toHaveBeenNthCalledWith(2, 'crate', expect.anything());
+        expect(mocks.saveRawMesh).toHaveBeenNthCalledWith(2, 'crate', expect.anything(), 'absent');
     });
 
     it('applyToEntity without a link is an error', async () => {

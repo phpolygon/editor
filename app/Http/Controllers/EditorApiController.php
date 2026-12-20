@@ -15,6 +15,7 @@ use PHPolygon\Editor\Project\ProjectImporter;
 use PHPolygon\Editor\Project\ProjectLoader;
 use PHPolygon\Editor\Project\RecentProjects;
 use PHPolygon\Editor\Scene\EntityFormatter;
+use PHPolygon\Editor\Support\AssetConflict;
 use PHPolygon\Editor\Support\Path;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -34,6 +35,8 @@ class EditorApiController extends Controller
             );
 
             return response()->json(['ok' => true, 'data' => $result]);
+        } catch (AssetConflict $e) {
+            return response()->json(['ok' => false, 'error' => $e->getMessage()], 409);
         } catch (\Throwable $e) {
             return response()->json([
                 'ok' => false,

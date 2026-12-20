@@ -9,6 +9,7 @@ import { useMeshEditorStore } from '@/stores/meshEditor';
 import { useMaterialEditorStore } from '@/stores/materialEditor';
 import { useShaderEditorStore } from '@/stores/shaderEditor';
 import { useTerrainEditorStore } from '@/stores/terrainEditor';
+import { useAudioEditorStore } from '@/stores/audioEditor';
 import { useComponentsStore } from '@/stores/components';
 import { useExternalStore } from '@/stores/external';
 import { clearMeshCache } from '@/three/meshCache';
@@ -37,8 +38,9 @@ export interface ExternalEvent {
  * bridge, and tells the window about unsaved work only the page knows of.
  * Everything is read from the documents the backend holds in memory; nothing is
  * loaded from disk, so edits on screen are never thrown away here. The mesh,
- * material, shader, terrain and audio editors keep their open document in the
- * page only: just their asset lists are refreshed.
+ * material, shader and terrain editors keep their open document in the page
+ * only: it is reloaded from its file when that changed and nothing on screen
+ * would be lost (see {@link syncAsset} in assets/diskGuard).
  */
 export function useWindowSync() {
     const scene = useSceneStore();
@@ -61,6 +63,39 @@ export function useWindowSync() {
             useTerrainEditorStore().refreshAssets(),
         ]);
     }
+
+    const meshes = useMeshEditorStore();
+    const materials = useMaterialEditorStore();
+    const shaders = useShaderEditorStore();
+    const terrain = useTerrainEditorStore();
+
+    async function syncDocuments() {
+        for (const store of [meshes, materials, shaders, terrain]) {
+            await store.syncFromDisk();
+        }
+    }
+
+    /** Workspace documents whose edits a write from outside would run over. */
+    function unsavedAssets(): string[] {
+        const open: [string, boolean, string | undefined][] = [
+            ['mesh', meshes.unsaved, meshes.opened?.name],
+            ['material', materials.unsaved, materials.opened?.name],
+            ['shader', shaders.unsaved, shaders.opened?.name],
+            ['terrain', terrain.dirty, terrain.opened?.name],
+        ];
+        return open.filter(([, dirty, name]) => dirty && name).map(([kind, , name]) => `${kind}:${name}`);
+    }
+
+    // Documents of the previous project stand for no file of the new one.
+    watch(
+        () => project.projectDir,
+        (_, previous) => {
+            if (!previous) return;
+            for (const store of [meshes, materials, shaders, terrain, useAudioEditorStore()]) {
+                store.forgetDisk();
+            }
+        },
+    );
 
     async function apply(event: ExternalEvent) {
         // A scene load still in flight would overwrite what is applied here.
@@ -99,6 +134,7 @@ export function useWindowSync() {
         if (event.project || event.files) {
             await refreshLists();
             external.filesRevision++;
+            await syncDocuments();
         }
         if (event.assets) external.assetsRevision++;
     }
@@ -117,18 +153,32 @@ export function useWindowSync() {
 
     // Only the desktop driver's window has a bridge to report to.
     watch(
-        () => [external.revision, scene.dirty, ui.dirty, panel.dirty, scene.editingPrefab] as const,
-        ([revision, sceneDirty, uiDirty, panelDirty, editingPrefab]) => {
+        () => [external.revision, scene.dirty, ui.dirty, panel.dirty, scene.editingPrefab, unsavedAssets().join('|')] as const,
+        ([revision, sceneDirty, uiDirty, panelDirty, editingPrefab, assets]) => {
             if (!('vio' in window)) return;
             commands
-                .reportPageState({ revision, scene: sceneDirty, ui: uiDirty, panel: panelDirty, editingPrefab })
+                .reportPageState({
+                    revision,
+                    scene: sceneDirty,
+                    ui: uiDirty,
+                    panel: panelDirty,
+                    editingPrefab,
+                    assets: assets === '' ? [] : assets.split('|'),
+                })
                 .catch(() => {});
         },
         { immediate: true },
     );
 
+    // Writers without a bridge to this page (a standalone MCP server, another
+    // editor) are noticed when the user comes back to it.
+    function onFocus() {
+        queue = queue.then(syncDocuments).catch(() => {});
+    }
+
     onMounted(() => {
         window.addEventListener('vio:bridge', onBridge);
+        window.addEventListener('focus', onFocus);
         if (!('vio' in window)) return;
         // A reloaded page is up to date with whatever happened before it.
         commands
@@ -136,5 +186,8 @@ export function useWindowSync() {
             .then((state) => (external.revision = state.revision))
             .catch(() => {});
     });
-    onUnmounted(() => window.removeEventListener('vio:bridge', onBridge));
+    onUnmounted(() => {
+        window.removeEventListener('vio:bridge', onBridge);
+        window.removeEventListener('focus', onFocus);
+    });
 }
