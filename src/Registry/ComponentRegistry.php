@@ -41,7 +41,9 @@ class ComponentRegistry
      */
     public function scan(string $directory, string $namespace): void
     {
-        $directory = Path::normalize($directory);
+        // A psr4 root such as "src/" keeps a trailing separator, which would
+        // survive into every class name and hide all of the project's components.
+        $directory = rtrim(Path::normalize($directory), DIRECTORY_SEPARATOR);
         if (! is_dir($directory)) {
             return;
         }
