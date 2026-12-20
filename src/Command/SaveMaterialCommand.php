@@ -10,6 +10,7 @@ use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
+use PHPolygon\Rendering\Material;
 use PHPolygon\Rendering\MaterialRegistry;
 use RuntimeException;
 
@@ -56,7 +57,8 @@ class SaveMaterialCommand implements CommandInterface
 
         // A caller rarely knows every property of a material: what it does not
         // send keeps the value it has, including properties the editor has
-        // never heard of.
+        // never heard of. An existing file only gains a property whose value is
+        // not what the material has without it.
         $original = is_file($filePath) ? (string) file_get_contents($filePath) : null;
         $onDisk = $original === null ? null : json_decode($original, true);
         if ($original !== null && ! is_array($onDisk)) {
@@ -65,7 +67,17 @@ class SaveMaterialCommand implements CommandInterface
         $registered = MaterialRegistry::get($sanitized);
         $known = ProjectAssetCache::material($context->projectDir, $sanitized)
             ?? ($registered === null ? [] : ProjectAssetCache::materialToArray($sanitized, $registered));
-        $material = array_replace($known, $onDisk ?? [], $material);
+        if ($onDisk === null) {
+            $material = array_replace($known, $material);
+        } else {
+            $implied = array_replace(ProjectAssetCache::materialToArray($sanitized, new Material), $known);
+            $material = array_replace($onDisk, array_filter(
+                $material,
+                static fn (mixed $value, string $key): bool => array_key_exists($key, $onDisk)
+                    || ! array_key_exists($key, $implied) || $implied[$key] != $value,
+                ARRAY_FILTER_USE_BOTH,
+            ));
+        }
 
         if (file_put_contents($filePath, JsonFile::encode($material, $original)) === false) {
             throw new RuntimeException("Failed to write material file: {$filePath}");

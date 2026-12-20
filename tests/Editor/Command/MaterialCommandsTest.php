@@ -72,6 +72,13 @@ class MaterialCommandsTest extends TestCase
         $this->assertSame(0.9, $saved['roughness']);
         $this->assertSame(['keep' => 1], $saved['gameOnly']);
         $this->assertSame([], array_diff(array_keys($array), array_keys($saved)));
+
+        // A short file does not swell with defaults the caller sends back.
+        file_put_contents($path, json_encode(['id' => 'brick', 'roughness' => 0.25]));
+        (new SaveMaterialCommand(['material' => ['roughness' => 0.5, 'metallic' => 1.0] + $array]))->execute($this->context);
+        $saved = json_decode((string) file_get_contents($path), true);
+        $this->assertSame(['id', 'roughness', 'albedo', 'metallic'], array_values(array_intersect(['id', 'roughness', 'albedo', 'metallic'], array_keys($saved))));
+        $this->assertArrayNotHasKey('clearcoat', $saved);
     }
 
     /** @return array<string, mixed> */
