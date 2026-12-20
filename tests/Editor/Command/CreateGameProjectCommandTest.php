@@ -126,6 +126,19 @@ class CreateGameProjectCommandTest extends TestCase
         $this->assertSame('src/', $composer['autoload']['psr-4']['App\\']);
     }
 
+    public function test_defaults_target_the_engine_the_editor_ships(): void
+    {
+        // A new project must get the engine line the editor was built against,
+        // otherwise its scenes can use components the game does not have.
+        $result = $this->create(['name' => 'Defaults']);
+        $composer = json_decode((string) file_get_contents($result['projectDir'].'/composer.json'), true);
+        $editor = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/composer.json'), true);
+        $build = json_decode((string) file_get_contents($result['projectDir'].'/build.json'), true);
+
+        $this->assertSame($editor['require']['phpolygon/phpolygon'], $composer['require']['phpolygon/phpolygon']);
+        $this->assertNotContains('glfw', $build['php']['extensions']);
+    }
+
     public function test_manifest_uses_scene_and_mode(): void
     {
         $result = $this->create(['name' => 'Twine', 'mode' => '2d', 'sceneName' => 'Start']);

@@ -20,7 +20,7 @@ const projectStore = useProjectStore();
 const { addToast } = useToast();
 
 const STEPS = ['Basics', 'Project', 'Runtime', 'Steam', 'Review'];
-const ALL_EXTENSIONS = ['vio', 'glfw', 'vulkan', 'mbstring', 'zip', 'phar', 'gd', 'ffi'];
+const ALL_EXTENSIONS = ['vio', 'vulkan', 'mbstring', 'zip', 'phar', 'gd', 'ffi'];
 
 const inputClass =
     'w-full h-9 px-3 rounded-md bg-editor-input border border-editor-border text-editor-text text-sm ' +
@@ -39,7 +39,7 @@ const version = ref('1.0.0');
 const sceneName = ref('MainScene');
 const width = ref(1280);
 const height = ref(720);
-const extensions = ref<string[]>(['vio', 'glfw', 'mbstring', 'zip', 'phar']);
+const extensions = ref<string[]>(['vio', 'mbstring', 'zip', 'phar']);
 const threading = ref(false);
 const install = ref(false);
 
@@ -87,7 +87,7 @@ function reset() {
     sceneName.value = 'MainScene';
     width.value = 1280;
     height.value = 720;
-    extensions.value = ['vio', 'glfw', 'mbstring', 'zip', 'phar'];
+    extensions.value = ['vio', 'mbstring', 'zip', 'phar'];
     threading.value = false;
     install.value = false;
     steamEnabled.value = false;

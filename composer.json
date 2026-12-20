@@ -17,12 +17,12 @@
         }
     ],
     "require": {
-        "php": "^8.2",
+        "php": "^8.5",
         "laravel/framework": "^13.0",
         "laravel/mcp": "*",
         "laravel/tinker": "^3.0",
         "nativephp/desktop": "^2.1",
-        "phpolygon/phpolygon": "^0.39"
+        "phpolygon/phpolygon": "^0.178"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

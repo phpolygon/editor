@@ -4,7 +4,7 @@ A desktop scene editor for the [PHPolygon](https://github.com/phpolygon/phpolygo
 
 ## Requirements
 
-- PHP 8.2+
+- PHP 8.5+ with ext-vio
 - Node.js 18+
 - Composer
 - The `phpolygon/phpolygon` engine package
@@ -73,7 +73,7 @@ The editor opens PHPolygon game projects that contain a `phpolygon.project.json`
 
 ## Tech Stack
 
-- **Backend**: Laravel 11, PHP 8.2+
+- **Backend**: Laravel 13, PHP 8.5+
 - **Frontend**: Vue 3 (Composition API), Pinia, TypeScript, Tailwind CSS
 - **Desktop**: NativePHP (Electron)
 - **Build**: Vite

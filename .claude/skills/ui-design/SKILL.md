@@ -110,7 +110,7 @@ the editor's responsibility to catch here.
 
 ## Conventions
 
-- PHP 8.2+, strict types, PSR-4. 4-space indent, LF. Editor-core tests in
+- PHP 8.5+, strict types, PSR-4. 4-space indent, LF. Editor-core tests in
   `tests/Editor/`. TypeScript strict; bridge all backend calls through
   `resources/js/bridge/`.
 - New editor op = command class (`src/Command/`) + `EditorServiceProvider`
