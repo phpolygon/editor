@@ -44,7 +44,7 @@ class CreateGameProjectCommand implements CommandInterface
 {
     private const ENGINE_REPO = 'https://github.com/phpolygon/phpolygon';
 
-    private const DEFAULT_ENGINE_CONSTRAINT = '^0.180';
+    private const DEFAULT_ENGINE_CONSTRAINT = '^0.181';
 
     /** @var list<string> */
     private const DEFAULT_EXTENSIONS = ['vio', 'mbstring', 'zip', 'phar'];

@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6f35e073176dc5433cfa1ce427cf2823",
+    "content-hash": "589ad28ffc35b80f1c0e25605b9a6334",
     "packages": [
         {
             "name": "brick/math",
@@ -2787,16 +2787,16 @@
         },
         {
             "name": "phpolygon/phpolygon",
-            "version": "v0.180.0",
+            "version": "v0.181.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phpolygon/phpolygon.git",
-                "reference": "a45dac60affa4f731d06c168d8ac490cb560305f"
+                "reference": "fca46c67173799e26dc50a195b2f961a6eb07e60"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phpolygon/phpolygon/zipball/a45dac60affa4f731d06c168d8ac490cb560305f",
-                "reference": "a45dac60affa4f731d06c168d8ac490cb560305f",
+                "url": "https://api.github.com/repos/phpolygon/phpolygon/zipball/fca46c67173799e26dc50a195b2f961a6eb07e60",
+                "reference": "fca46c67173799e26dc50a195b2f961a6eb07e60",
                 "shasum": ""
             },
             "require": {
@@ -2835,7 +2835,7 @@
             ],
             "description": "PHP-native game engine with AI-first authoring",
             "support": {
-                "source": "https://github.com/phpolygon/phpolygon/tree/v0.180.0",
+                "source": "https://github.com/phpolygon/phpolygon/tree/v0.181.0",
                 "issues": "https://github.com/phpolygon/phpolygon/issues"
             },
             "funding": [
@@ -2848,7 +2848,7 @@
                     "url": "https://www.patreon.com/PHPolygon"
                 }
             ],
-            "time": "2026-12-20T11:28:43+00:00"
+            "time": "2026-12-20T14:01:49+00:00"
         },
         {
             "name": "phpoption/phpoption",

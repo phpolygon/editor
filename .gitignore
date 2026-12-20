@@ -37,3 +37,4 @@ php-bin-vio/
 
 # bundled composer for the "new project" install step (fetched, not committed)
 /bin/composer.phar
+/storage/framework/editor-documents/
