@@ -210,7 +210,8 @@ class SceneSaveSafetyTest extends TestCase
 
     public function test_a_json_scene_with_a_class_twin_writes_both_or_neither(): void
     {
-        $this->scene('CityScene', 'city', '$builder->entity(\'A\');');
+        // Line endings of a Windows checkout.
+        $this->write('CityScene.php', str_replace("\n", "\r\n", $this->scene('CityScene', 'city', '$builder->entity(\'A\');')));
         $data = (new SceneTranspiler)->toArray(new ($this->namespace.'\\Scene\\CityScene'));
         $this->write('CityScene.scene.json', (string) json_encode($data));
 
@@ -218,6 +219,7 @@ class SceneSaveSafetyTest extends TestCase
         (new CreateEntityCommand(['name' => 'B']))->execute($this->ctx);
         (new SaveSceneCommand)->execute($this->ctx);
         $this->assertStringContainsString("'B'", $this->read('CityScene.php'));
+        $this->assertStringContainsString("\r\n", $this->read('CityScene.php'));
         $this->assertStringContainsString('"B"', $this->read('CityScene.scene.json'));
 
         // The class gets an entity the JSON does not have.

@@ -51,7 +51,8 @@ final class SceneTwin
             ProjectCode::load($twin, $context->projectDir);
             $class = (string) $data['_scene'];
             $built = SceneReader::read(new $class);
-            $check = SceneRoundTripCheck::check($data, $source, $context->transpiler);
+            // Checked out with CRLF on Windows; the check expects what the generator writes.
+            $check = SceneRoundTripCheck::check($data, str_replace("\r\n", "\n", $source), $context->transpiler);
         } catch (Throwable) {
             return "{$file} could not be run to compare it with the .scene.json";
         }

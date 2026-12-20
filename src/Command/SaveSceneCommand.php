@@ -101,7 +101,7 @@ class SaveSceneCommand implements CommandInterface
 
             JsonFile::write($path, $data);
             if ($twin !== null) {
-                file_put_contents($twin, $generated);
+                $this->writePhp($twin, $generated);
             }
             $this->saved($doc, $path, $format, $data);
 
@@ -113,7 +113,7 @@ class SaveSceneCommand implements CommandInterface
 
         ['completed' => $completed, 'generated' => $generated, 'check' => $check] = $this->generate($context, $data);
 
-        file_put_contents($path, $generated);
+        $this->writePhp($path, $generated);
         $this->saved($doc, $path, $format, $data);
 
         // Saving is the point where a component the generator cannot express
@@ -206,6 +206,15 @@ class SaveSceneCommand implements CommandInterface
                 }
             }
         }
+    }
+
+    /** Keeps the line endings of the file being replaced. */
+    private function writePhp(string $path, string $source): void
+    {
+        if (is_file($path) && str_contains((string) file_get_contents($path), "\r\n")) {
+            $source = str_replace(["\r\n", "\n"], ["\n", "\r\n"], $source);
+        }
+        file_put_contents($path, $source);
     }
 
     /** @param  array<string, mixed>  $data  what the file now holds */
