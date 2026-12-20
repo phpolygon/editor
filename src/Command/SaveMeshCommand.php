@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Support\Path;
@@ -15,6 +17,11 @@ use RuntimeException;
  * shape ({name, nodes, output}) round-trips back into the mesh editor and can
  * later be attached to an entity's ProceduralMesh component.
  */
+#[CommandInfo('mesh', 'Save a mesh asset from a node graph or raw geometry.')]
+#[Arg('name', 'string', required: true, description: 'Asset name')]
+#[Arg('raw', 'object', description: 'Raw geometry', oneOf: 'geometry')]
+#[Arg('nodes', 'array', description: 'Procedural node graph', oneOf: 'geometry')]
+#[Arg('output', 'string', description: 'Output node id; required with nodes')]
 class SaveMeshCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

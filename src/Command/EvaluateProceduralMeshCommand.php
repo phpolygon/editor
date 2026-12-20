@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PHPolygon\Editor\Command;
 
 use PHPolygon\Component\ProceduralMesh;
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Geometry\MeshRegistry;
 use PHPolygon\Geometry\ProceduralMeshEvaluator;
@@ -22,6 +24,10 @@ use PHPolygon\Geometry\ProceduralMeshEvaluator;
  * editor validates client-side); an invalid graph surfaces as the evaluator's
  * RuntimeException.
  */
+#[CommandInfo('mesh', 'Evaluate a procedural node graph and return the mesh (nothing is saved).')]
+#[Arg('nodes', 'array', required: true)]
+#[Arg('output', 'string', required: true, description: 'Output node id')]
+#[Arg('meshId', 'string', default: '')]
 class EvaluateProceduralMeshCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

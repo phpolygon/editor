@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\Window\WindowRouter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -10,36 +11,31 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 use PHPolygon\Editor\Command\EditorCommandBus;
+use PHPolygon\Editor\Command\Meta\CommandDescriber;
 
 #[Name('editor_command')]
 #[Description(<<<'TXT'
 Execute any PHPolygon editor command through the command bus. Open a project first with editor_open_project.
 
-Arguments:
-- command: the snake_case command name.
-- arguments: a JSON object (as a string) with the command's args. Default "{}".
+Do not guess command or argument names: call editor_list_commands (filter by group, search or command)
+to get every command with its arguments, types and defaults. editor_status shows the open project and
+the active documents. Returns the command result as JSON, or an error that names the expected arguments.
 
-Common commands (name → args):
-  Scene/Entity/Component: list_scenes, create_scene {name}, load_scene {sceneName}, save_scene,
-    create_entity {name,parent?}, delete_entity {name}, rename_entity {oldName,newName},
-    add_component {entity,component}, remove_component {entity,component},
-    update_property {entity,component,property,value}, get_entity_hierarchy,
-    list_components {grouped?}, get_component_schema {className}, undo, redo.
-  Mesh: save_mesh {name,nodes,output} or {name,raw}, evaluate_procedural_mesh {nodes,output,meshId?},
-    list_mesh_assets, load_mesh_asset {name}, list_meshes, get_mesh {id}.
-  Material/Shader: save_material {material}, get_material {id}, list_material_assets,
-    save_shader {name,vertex,fragment,graph?}.
-  Texture: save_texture {name,data} (data = base64/data-URL PNG → assets/textures/<name>.png;
-    the returned relativePath is what a material's albedoTexture references).
-  Audio: save_audio {name,data} (data = base64 WAV).
-  UI: list_widget_types, create_ui_layout {name,rootType?}, add_widget {parentId,type},
-    update_widget_property {id,property,value}, set_widget_binding {id,property,path},
-    set_widget_event {id,event,action}, save_ui_layout, render_ui_layout {width?,height?}.
-Returns the command result as JSON, or an error message on failure.
+While an editor window is running, commands act on its open project and documents and the user sees the
+result. A command that would discard the user's unsaved changes is refused; add "discardUnsaved": true to
+the arguments only after the user has agreed.
 TXT)]
 class EditorCommandTool extends Tool
 {
+    /** Runs in the editor window when one is running, else here. */
     public function handle(Request $request): Response
+    {
+        $mutates = preg_match('/^(list|get)_/', (string) $request->get('command', '')) !== 1;
+
+        return app(WindowRouter::class)->run('editor_command', $request->all(), $mutates, fn () => $this->local($request));
+    }
+
+    public function local(Request $request): Response
     {
         $command = (string) $request->get('command', '');
         if ($command === '') {
@@ -56,10 +52,27 @@ class EditorCommandTool extends Tool
             }
         }
 
+        // Only the window needs it (see UnsavedGuard); the commands do not know it.
+        unset($args['discardUnsaved']);
+
+        $bus = app(EditorCommandBus::class);
+        $class = $bus->getCommandClass($command);
+        if ($class === null) {
+            return Response::error($bus->unknownCommandMessage($command).' See editor_list_commands.');
+        }
+
+        $describer = app(CommandDescriber::class);
+        $expected = 'Expected: '.$describer->signature($command, $class);
+
+        $errors = $describer->validate($class, $args);
+        if ($errors !== []) {
+            return Response::error("Invalid arguments for {$command}: ".implode('; ', $errors).". {$expected}");
+        }
+
         try {
-            $result = app(EditorCommandBus::class)->dispatch($command, $args);
+            $result = $bus->dispatch($command, $args);
         } catch (\Throwable $e) {
-            return Response::error($e->getMessage());
+            return Response::error($e->getMessage()." ({$expected})");
         }
 
         return Response::text(json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));

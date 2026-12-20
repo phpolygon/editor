@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { listPrefabs, spawnPrefab } from '@/bridge/commands';
 import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
+import { useExternalStore } from '@/stores/external';
 
 interface PrefabEntry {
     name: string;
@@ -39,6 +40,7 @@ async function spawn(entry: PrefabEntry) {
 }
 
 onMounted(refresh);
+watch(() => useExternalStore().filesRevision, refresh);
 </script>
 
 <template>

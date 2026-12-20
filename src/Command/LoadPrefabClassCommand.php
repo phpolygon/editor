@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Scene\PrefabBaseline;
@@ -31,6 +33,8 @@ use RuntimeException;
  *
  * args: { class: string }
  */
+#[CommandInfo('prefab', 'Open a PHP prefab class\'s contents as the active document.')]
+#[Arg('class', 'string', required: true, description: 'Prefab class (see list_code_prefabs)')]
 class LoadPrefabClassCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

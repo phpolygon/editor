@@ -1,10 +1,14 @@
 <?php
 
 use App\Http\Controllers\EditorApiController;
+use App\Http\Controllers\WindowController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('editor')->group(function () {
     Route::post('/command', [EditorApiController::class, 'dispatch']);
+    Route::post('/external', [WindowController::class, 'external']);
+    Route::get('/state', [WindowController::class, 'state']);
+    Route::post('/ui-state', [WindowController::class, 'pageState']);
     Route::get('/project', [EditorApiController::class, 'project']);
     Route::get('/project/recent', [EditorApiController::class, 'recentProjects']);
     Route::post('/project/open', [EditorApiController::class, 'openProject']);

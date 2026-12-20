@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
@@ -11,6 +13,10 @@ use RuntimeException;
  * Move a widget under a new parent (optionally at a specific index) in the
  * active UI layout.
  */
+#[CommandInfo('ui', 'Move a widget under another parent.')]
+#[Arg('id', 'string', required: true)]
+#[Arg('newParentId', 'string', required: true)]
+#[Arg('index', 'int', description: 'Position; appended when omitted')]
 class ReparentWidgetCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

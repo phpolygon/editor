@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -25,6 +27,11 @@ use RuntimeException;
  * The build's own progress is plain text; this command returns the combined
  * output and the build output directory.
  */
+#[CommandInfo('project', 'Build a game project into a distributable executable.')]
+#[Arg('projectDir', 'string', required: true)]
+#[Arg('platform', 'string', default: '', description: 'Target platform; the host when empty')]
+#[Arg('variant', 'string', default: 'base', description: '\'base\' or \'steam\'')]
+#[Arg('phpVersion', 'string', default: '8.5', description: '\'8.4\' or \'8.5\'')]
 class BuildGamePackageCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

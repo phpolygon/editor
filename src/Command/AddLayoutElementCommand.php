@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
 /**
  * Add a named element (a design-space rectangle) to the active panel layout.
  */
+#[CommandInfo('panel', 'Add a named rectangle to the active panel layout.')]
+#[Arg('id', 'string', required: true)]
+#[Arg('x', 'number', default: 100.0)]
+#[Arg('y', 'number', default: 100.0)]
+#[Arg('width', 'number', default: 200.0)]
+#[Arg('height', 'number', default: 60.0)]
 class AddLayoutElementCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

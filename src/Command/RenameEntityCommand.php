@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
+#[CommandInfo('entity', 'Rename an entity.')]
+#[Arg('oldName', 'string', required: true)]
+#[Arg('newName', 'string', required: true)]
 class RenameEntityCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

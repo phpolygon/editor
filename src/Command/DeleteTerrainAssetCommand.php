@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Terrain\TerrainAssetStore;
 use RuntimeException;
@@ -11,6 +13,8 @@ use RuntimeException;
 /**
  * Delete a saved terrain asset from `assets/terrains/`.
  */
+#[CommandInfo('terrain', 'Delete a saved terrain asset.')]
+#[Arg('name', 'string', required: true, description: 'Terrain name')]
 class DeleteTerrainAssetCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

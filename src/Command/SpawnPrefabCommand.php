@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
 
+#[CommandInfo('prefab', 'Copy a JSON prefab into the active scene.')]
+#[Arg('path', 'string', required: true, description: 'Path relative to the assets directory (see list_prefabs)')]
+#[Arg('parent', 'string', description: 'Parent entity name; root when omitted')]
 class SpawnPrefabCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

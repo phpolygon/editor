@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\PrefabBaseline;
 use RuntimeException;
@@ -23,6 +25,10 @@ use RuntimeException;
  *
  * args: { entity: string, component: string, property?: string }
  */
+#[CommandInfo('prefab', 'Drop an instance override so it follows the prefab again.')]
+#[Arg('entity', 'string', required: true, description: 'Entity name')]
+#[Arg('component', 'string', required: true, description: 'Fully qualified component class (see list_components)')]
+#[Arg('property', 'string', description: 'Single property; the whole component when omitted')]
 class RevertPrefabOverrideCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

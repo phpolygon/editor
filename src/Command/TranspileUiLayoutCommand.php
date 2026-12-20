@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 use PHPolygon\Editor\Support\Path;
@@ -15,6 +16,7 @@ use RuntimeException;
  * `*Layout` class with a static `build(): Widget` factory — the zero-parse
  * runtime artifact. The `.ui.json` stays the editable source.
  */
+#[CommandInfo('ui', 'Generate the PHP layout class from the active UI layout.')]
 class TranspileUiLayoutCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

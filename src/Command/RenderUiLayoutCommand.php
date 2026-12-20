@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\Editor\UI\PlaceholderWidgetContext;
@@ -27,6 +29,10 @@ use RuntimeException;
  * Renders the active widget document when there is one; otherwise loads the
  * named `*.ui.json` from the project's UI directory.
  */
+#[CommandInfo('ui', 'Render a UI layout to a flat draw list.')]
+#[Arg('name', 'string', description: 'Layout to render when none is active')]
+#[Arg('width', 'number', default: 1280)]
+#[Arg('height', 'number', default: 720)]
 class RenderUiLayoutCommand implements CommandInterface
 {
     /** @param  array<string, mixed>  $args */

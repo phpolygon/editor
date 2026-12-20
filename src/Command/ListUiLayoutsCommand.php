@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 
 /**
  * List the UI layouts (`*.ui.json`) in the project's UI directory.
  */
+#[CommandInfo('ui', 'List the widget-tree UI layouts.')]
 class ListUiLayoutsCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

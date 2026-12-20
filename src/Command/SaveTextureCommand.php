@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -15,6 +17,9 @@ use RuntimeException;
  * ensure the subdir, write the bytes, return absolute + portable relative paths.
  * The relative path is what a material's `albedoTexture` references.
  */
+#[CommandInfo('texture', 'Save a PNG to assets/textures/<name>.png.')]
+#[Arg('name', 'string', required: true, description: 'Texture name')]
+#[Arg('data', 'string', required: true, description: 'Base64 or data URL PNG')]
 class SaveTextureCommand implements CommandInterface
 {
     private const TEXTURES_SUBDIR = 'textures';

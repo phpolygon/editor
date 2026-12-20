@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -13,6 +15,8 @@ use RuntimeException;
  * sanitized and resolved inside the meshes dir, so it can't traverse outside
  * the project.
  */
+#[CommandInfo('mesh', 'Delete a saved mesh asset.')]
+#[Arg('name', 'string', required: true, description: 'Asset name')]
 class DeleteMeshAssetCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

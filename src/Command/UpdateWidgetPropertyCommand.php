@@ -4,12 +4,18 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
 /**
  * Set a single property on a widget in the active UI layout.
  */
+#[CommandInfo('ui', 'Set one widget property.')]
+#[Arg('id', 'string', required: true)]
+#[Arg('property', 'string', required: true)]
+#[Arg('value', 'mixed', required: true)]
 class UpdateWidgetPropertyCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Project\RawMeshAssets;
 use PHPolygon\Geometry\MeshRegistry;
 use RuntimeException;
 
+#[CommandInfo('mesh', 'Geometry of one mesh.')]
+#[Arg('id', 'string', required: true)]
 class GetMeshCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
 /**
  * Remove a widget (and its subtree) from the active UI layout.
  */
+#[CommandInfo('ui', 'Remove a widget and its subtree.')]
+#[Arg('id', 'string', required: true)]
 class RemoveWidgetCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

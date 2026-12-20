@@ -10,6 +10,7 @@ import DialogHost from '@/components/ui/DialogHost.vue';
 import ContextMenu from '@/components/ui/ContextMenu.vue';
 import { getWorkspace } from '@/workspaces';
 import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts';
+import { useWindowSync } from '@/composables/useWindowSync';
 import { useToast } from '@/composables/useToast';
 import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
@@ -21,6 +22,7 @@ const selectionStore = useSelectionStore();
 const projectStore = useProjectStore();
 const editorStore = useEditorStore();
 const { addToast } = useToast();
+useWindowSync();
 
 /** How long a refused close stays "armed" before it warns again. */
 const CLOSE_ARM_MS = 10_000;

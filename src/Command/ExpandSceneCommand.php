@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Scene\EntityFormatter;
@@ -27,6 +28,7 @@ use Symfony\Component\Process\Process;
  * Best-effort: no expand command, no prefab refs, or a failed run returns the
  * authored scene as-is (nested) rather than erroring.
  */
+#[CommandInfo('scene', 'Expand the active scene\'s code-prefab references into geometry for preview.')]
 class ExpandSceneCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

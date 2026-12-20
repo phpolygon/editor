@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 
 /**
  * List the data-driven panel layouts (`*.layout.json`) in the project.
  */
+#[CommandInfo('panel', 'List the panel layouts (*.layout.json).')]
 class ListPanelLayoutsCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

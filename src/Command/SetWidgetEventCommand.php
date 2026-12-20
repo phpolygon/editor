@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use RuntimeException;
 
@@ -12,6 +14,10 @@ use RuntimeException;
  *
  * args: { id, event, action }. A null/empty `action` removes the mapping.
  */
+#[CommandInfo('ui', 'Map a widget event to an action, or remove it.')]
+#[Arg('id', 'string', required: true)]
+#[Arg('event', 'string', required: true, description: 'e.g. click, change')]
+#[Arg('action', 'string', description: 'Omit to remove the mapping')]
 class SetWidgetEventCommand implements CommandInterface
 {
     /** @param  array<string, mixed>  $args */

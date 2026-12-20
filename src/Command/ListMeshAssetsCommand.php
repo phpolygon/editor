@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 
@@ -11,6 +12,7 @@ use PHPolygon\Editor\Support\Path;
  * List saved mesh assets under `assets/meshes/` (the graphs written by
  * {@see SaveMeshCommand}), sorted by name.
  */
+#[CommandInfo('mesh', 'List saved mesh assets under assets/meshes/.')]
 class ListMeshAssetsCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

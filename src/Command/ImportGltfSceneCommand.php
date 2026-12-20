@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Gltf\GlbParser;
 use PHPolygon\Editor\Project\ProjectAssetCache;
@@ -44,6 +46,11 @@ use RuntimeException;
  * gameplay conventions (terminals, NPCs, ground colliders) are the consuming
  * game's concern and are deliberately not interpreted here.
  */
+#[CommandInfo('scene', 'Import a .glb world as a code-authored scene plus mesh/material assets.')]
+#[Arg('glbPath', 'string', description: 'One .glb file', oneOf: 'glb')]
+#[Arg('glbPaths', 'array', description: 'Several .glb files', oneOf: 'glb')]
+#[Arg('sceneName', 'string', required: true, description: 'Letters, digits, _ or -')]
+#[Arg('idPrefix', 'string', default: '', description: 'Prefix for generated asset ids')]
 class ImportGltfSceneCommand implements CommandInterface
 {
     private const MESHES_SUBDIR = 'meshes';

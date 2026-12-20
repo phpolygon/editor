@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\SceneClassResolver;
 use PHPolygon\Editor\SceneDocument;
@@ -18,6 +20,8 @@ use RuntimeException;
  * project's PSR-4 roots, recorded as `_scene` so a later save round-trips to
  * the same class/file.
  */
+#[CommandInfo('scene', 'Create a new empty scene, write it as a PHP class and make it active.')]
+#[Arg('name', 'string', required: true, description: 'Letters, digits, _ or -')]
 class CreateSceneCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */

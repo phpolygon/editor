@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
 
@@ -14,6 +15,7 @@ use PHPolygon\Editor\Support\Path;
  * alongside the GLSL by {@see SaveShaderCommand}) are listed: hand-written GLSL
  * has no graph to reopen in the node editor.
  */
+#[CommandInfo('shader', 'List shader assets that have an authoring graph.')]
 class ListShaderAssetsCommand implements CommandInterface
 {
     private const SHADERS_SUBDIR = 'shaders';

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Editor\Command\Meta\Arg;
+use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\PrefabBaseline;
 use PHPolygon\Editor\Scene\PrefabClassFile;
@@ -26,6 +28,11 @@ use RuntimeException;
  * args: { path: string (relative to assets/), className?: string,
  *         namespace?: string, overwrite?: bool }
  */
+#[CommandInfo('prefab', 'Turn a JSON prefab into a PHP prefab class.')]
+#[Arg('path', 'string', required: true, description: 'Path relative to the assets directory')]
+#[Arg('className', 'string', description: 'Defaults to the prefab name')]
+#[Arg('namespace', 'string')]
+#[Arg('overwrite', 'bool', default: false)]
 class ConvertPrefabAssetCommand implements CommandInterface
 {
     /** @param array<string, mixed> $args */
