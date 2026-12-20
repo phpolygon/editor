@@ -87,6 +87,10 @@ export const useSceneStore = defineStore('scene', () => {
     // game's build()) for the viewport; the hierarchy keeps the authored refs.
     const previewEntities = ref<EntityNode[] | null>(null);
     const dirty = ref(false);
+    /** Why the open scene cannot be saved; null when it can. */
+    const readOnly = ref<string | null>(null);
+    /** A problem to tell the user about after a load. */
+    const warning = ref<string | null>(null);
     const loading = ref(false);
     const sceneList = ref<string[]>([]);
     const mode = ref<SceneMode>('3d');
@@ -154,6 +158,8 @@ export const useSceneStore = defineStore('scene', () => {
             entities.value = normaliseEntities(data.entities);
             mode.value = resolveMode(data.name, entities.value);
             dirty.value = false;
+            readOnly.value = data.readOnly ?? null;
+            warning.value = data.warning ?? null;
             await expandPreview();
             // A code-prefab scene's expand may have produced fresh geometry.
             await preloadAssets();
@@ -190,8 +196,10 @@ export const useSceneStore = defineStore('scene', () => {
         try {
             const data = await commands.expandScene();
             previewEntities.value = data.expanded ? normaliseEntities(data.entities) : null;
-        } catch {
+            if (data.warning) warning.value = data.warning;
+        } catch (e) {
             previewEntities.value = null;
+            warning.value = e instanceof Error ? e.message : 'Prefab preview failed';
         }
     }
 
@@ -231,6 +239,7 @@ export const useSceneStore = defineStore('scene', () => {
             entities.value = normaliseEntities(data.entities);
             mode.value = resolveMode(data.name, entities.value);
             dirty.value = false;
+            readOnly.value = null;
             await fetchSceneList();
         } finally {
             loading.value = false;
@@ -549,6 +558,8 @@ export const useSceneStore = defineStore('scene', () => {
         previewEntities,
         viewEntities,
         dirty,
+        readOnly,
+        warning,
         loading,
         sceneList,
         mode,

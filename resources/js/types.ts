@@ -27,6 +27,10 @@ export interface SceneData {
     name: string;
     entities: EntityNode[];
     dirty: boolean;
+    /** Why the loaded scene cannot be saved, or null. */
+    readOnly?: string | null;
+    /** Something went wrong without making the request fail. */
+    warning?: string;
 }
 
 // ─── Component Schema ───────────────────────────────────────────────────────

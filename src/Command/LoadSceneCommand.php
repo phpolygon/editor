@@ -28,6 +28,8 @@ use Symfony\Component\Process\Process;
 #[Arg('scene', 'string', description: 'Alias of sceneName', oneOf: 'scene')]
 class LoadSceneCommand implements CommandInterface
 {
+    private ?string $liveWorldWarning = null;
+
     /** @param array<string, mixed> $args */
     public function __construct(private readonly array $args = []) {}
 
@@ -57,7 +59,7 @@ class LoadSceneCommand implements CommandInterface
         if ($sceneName === $context->manifest->liveWorldScene
             && $context->manifest->liveWorldCommand !== ''
         ) {
-            $this->regenerateLiveWorld($context->manifest->liveWorldCommand, $jsonFile, $context->projectDir);
+            $this->liveWorldWarning = $this->regenerateLiveWorld($context->manifest->liveWorldCommand, $jsonFile, $context->projectDir);
         }
 
         // Prefer an exported JSON snapshot (`<name>.scene.json`) — it is already
@@ -139,17 +141,20 @@ class LoadSceneCommand implements CommandInterface
         );
         $data['readOnly'] = $origin->saveRefusal();
         $data['skippedComponents'] = $origin->skipped;
+        if ($this->liveWorldWarning !== null) {
+            $data['warning'] = $this->liveWorldWarning;
+        }
 
         return $data;
     }
 
     /**
      * Run the project's headless world-exporter to (re)write the live-world
-     * snapshot at $outPath. Failures are swallowed: a missing PHP binary, a
-     * broken exporter, or a timeout must not break scene loading — the caller
-     * then falls back to a stale snapshot or the empty PHP scene.
+     * snapshot at $outPath. A missing PHP binary, a broken exporter or a
+     * timeout must not break scene loading: the caller then falls back to a
+     * stale snapshot or the empty PHP scene, and returns the reason.
      */
-    private function regenerateLiveWorld(string $command, string $outPath, string $projectDir): void
+    private function regenerateLiveWorld(string $command, string $outPath, string $projectDir): ?string
     {
         try {
             $process = Process::fromShellCommandline(
@@ -160,9 +165,14 @@ class LoadSceneCommand implements CommandInterface
                 60.0,
             );
             $process->run();
-        } catch (\Throwable) {
-            // best-effort — leave any existing snapshot in place
+            $error = $process->isSuccessful()
+                ? null
+                : (mb_strcut(trim($process->getErrorOutput()."\n".$process->getOutput()), 0, 600) ?: 'exit code '.$process->getExitCode());
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
         }
+
+        return $error === null ? null : "The live world export failed, so this may be outdated: {$error}";
     }
 
     /**

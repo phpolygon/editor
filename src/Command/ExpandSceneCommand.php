@@ -26,7 +26,8 @@ use Symfony\Component\Process\Process;
  * references, so this is a read-only preview; call it again after edits.
  *
  * Best-effort: no expand command, no prefab refs, or a failed run returns the
- * authored scene as-is (nested) rather than erroring.
+ * authored scene as-is (nested) rather than erroring; a failed run adds a
+ * `warning`.
  */
 #[CommandInfo('scene', 'Expand the active scene\'s code-prefab references into geometry for preview.')]
 class ExpandSceneCommand implements CommandInterface
@@ -53,10 +54,12 @@ class ExpandSceneCommand implements CommandInterface
             return $data;
         }
 
-        $bundle = $this->runExpand($command, $data, $context->projectDir);
+        $error = '';
+        $bundle = $this->runExpand($command, $data, $context->projectDir, $error);
         if ($bundle === null) {
-            // Expansion failed — fall back to the authored scene.
+            // Expansion failed — fall back to the authored scene, and say so.
             $data['entities'] = EntityFormatter::nestComponents($entities);
+            $data['warning'] = "Prefab preview failed, showing the scene without prefab geometry: {$error}";
 
             return $data;
         }
@@ -98,11 +101,13 @@ class ExpandSceneCommand implements CommandInterface
      * @param array<string, mixed> $sceneData
      * @return array<string, mixed>|null
      */
-    private function runExpand(string $command, array $sceneData, string $projectDir): ?array
+    private function runExpand(string $command, array $sceneData, string $projectDir, string &$error): ?array
     {
         $input = tempnam(sys_get_temp_dir(), 'phpolygon-expand-in');
         $output = tempnam(sys_get_temp_dir(), 'phpolygon-expand-out');
         if ($input === false || $output === false) {
+            $error = 'no temporary file';
+
             return null;
         }
 
@@ -118,17 +123,21 @@ class ExpandSceneCommand implements CommandInterface
             );
             $process->run();
             if (! $process->isSuccessful()) {
+                $error = mb_strcut(trim($process->getErrorOutput()."\n".$process->getOutput()), 0, 600) ?: 'exit code '.$process->getExitCode();
+
                 return null;
             }
 
-            $raw = file_get_contents($output);
-            if ($raw === false) {
-                return null;
+            $decoded = json_decode((string) file_get_contents($output), true);
+            if (is_array($decoded)) {
+                return $decoded;
             }
-            $decoded = json_decode($raw, true);
+            $error = 'the expand command wrote no scene';
 
-            return is_array($decoded) ? $decoded : null;
-        } catch (\Throwable) {
+            return null;
+        } catch (\Throwable $e) {
+            $error = $e->getMessage();
+
             return null;
         } finally {
             @unlink($input);

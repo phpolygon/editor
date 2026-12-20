@@ -364,8 +364,8 @@ async function switchScene(sceneName: string) {
     try {
         await sceneStore.load(sceneName);
         addToast(`Scene "${sceneName}" loaded`, 'success');
-    } catch {
-        addToast('Failed to load scene', 'error');
+    } catch (e: any) {
+        addToast(e?.message ?? 'Failed to load scene', 'error', 10000);
     }
 }
 </script>
@@ -448,6 +448,13 @@ async function switchScene(sceneName: string) {
                 @click="rebuild"
             />
         </ToolbarGroup>
+
+        <span
+            v-if="sceneStore.readOnly && !sceneStore.editingPrefab"
+            class="inline-flex items-center h-7 px-2 rounded-md bg-amber-500/15 text-amber-300 text-xs whitespace-nowrap"
+            data-testid="scene-read-only"
+            :title="sceneStore.readOnly"
+        >Read-only</span>
 
         <BuildGameModal v-model="showBuild" />
         <OpenSceneModal v-model="showOpenScene" @select="switchScene" />

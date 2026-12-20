@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, provide, ref } from 'vue';
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import Toolbar from './Toolbar.vue';
 import GameConsole from './GameConsole.vue';
 import WelcomeScreen from './WelcomeScreen.vue';
@@ -98,6 +98,17 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
     addToast('Unsaved changes — Ctrl+S to save, or close again to discard them', 'error');
 }
 
+// Read-only scenes and failed previews are no errors of the request, so they
+// would otherwise go unnoticed until the save fails.
+watch(
+    () => sceneStore.readOnly,
+    (reason) => reason && addToast(reason, 'info', 10000),
+);
+watch(
+    () => sceneStore.warning,
+    (message) => message && addToast(message, 'error', 10000),
+);
+
 onMounted(async () => {
     window.addEventListener('beforeunload', onBeforeUnload);
     try {
@@ -109,8 +120,9 @@ onMounted(async () => {
                 await sceneStore.load(projectStore.entryScene);
             }
         }
-    } catch {
-        // Ignore — user can still open a project manually.
+    } catch (e: any) {
+        // The user can still open a project or another scene by hand.
+        addToast(e?.message ?? 'Could not load the project', 'error', 10000);
     }
 });
 onUnmounted(() => {

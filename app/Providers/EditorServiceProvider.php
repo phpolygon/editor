@@ -6,6 +6,7 @@ use App\Mcp\Window\VioWindowGateway;
 use App\Mcp\Window\WindowGateway;
 use App\Mcp\Window\WindowRouter;
 use App\Services\IsolatedCommandRunner;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\ServiceProvider;
 use PHPolygon\Editor\Command\AddComponentCommand;
 use PHPolygon\Editor\Command\AddLayoutElementCommand;
@@ -97,6 +98,7 @@ use PHPolygon\Editor\Project\ProjectManifest;
 use PHPolygon\Editor\Project\RecentProjects;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Registry\SystemRegistry;
+use PHPolygon\Editor\Support\ProcessEnvironment;
 use PHPolygon\Editor\Window\PageState;
 use PHPolygon\Scene\Transpiler\SceneTranspiler;
 
@@ -345,6 +347,15 @@ class EditorServiceProvider extends ServiceProvider
         if (ini_get('memory_limit') !== '-1') {
             ini_set('memory_limit', '-1');
         }
+
+        // Building or converting a large world takes longer than a web
+        // request's default 30 seconds.
+        set_time_limit(0);
+
+        ServeCommand::$passthroughVariables = array_values(array_unique(
+            [...ServeCommand::$passthroughVariables, ...ProcessEnvironment::PASSTHROUGH],
+        ));
+        ProcessEnvironment::ensure(storage_path('framework/tmp'));
 
         // Point the project-scaffolding install step (InstallProjectDependencies
         // / composer install) at a bundled composer.phar when one ships in bin/,
