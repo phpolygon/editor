@@ -24,6 +24,8 @@ export interface ExternalEvent {
     changed: ('scene' | 'ui' | 'panel')[];
     replaced: ('scene' | 'ui' | 'panel')[];
     /** Project files were written, renamed or deleted. */
+    files: boolean;
+    /** Meshes, materials or textures were among them. */
     assets: boolean;
     sceneName: string | null;
     prefab: string | null;
@@ -77,28 +79,28 @@ export function useWindowSync() {
         const state = await commands.getExternalState();
         const touched = (kind: 'scene' | 'ui' | 'panel') => event.project || event.changed.includes(kind);
 
-        if (touched('scene') || event.assets) {
+        if (touched('scene')) {
             const replaced = event.project || event.replaced.includes('scene');
             if (replaced) selection.clearSelection();
-            // A pure asset write leaves the document alone: keep its flags.
-            if (touched('scene')) {
-                await scene.applyExternal(state.scene, {
-                    replaced,
-                    sceneName: event.sceneName,
-                    prefab: event.prefab,
-                    writable: event.writable,
-                });
-                selection.retain(scene.entityNames());
-            }
+            await scene.applyExternal(state.scene, {
+                replaced,
+                sceneName: event.sceneName,
+                prefab: event.prefab,
+                writable: event.writable,
+            });
+            selection.retain(scene.entityNames());
+        } else if (event.assets) {
+            await scene.preloadAssets();
         }
         if (touched('ui')) ui.applyExternal(state.ui);
         if (touched('panel')) panel.applyExternal(state.panel);
         external.revision = state.revision;
 
-        if (event.project || event.assets) {
+        if (event.project || event.files) {
             await refreshLists();
             external.filesRevision++;
         }
+        if (event.assets) external.assetsRevision++;
     }
 
     // One at a time, in the order the commands ran.

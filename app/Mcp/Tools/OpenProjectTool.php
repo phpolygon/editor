@@ -24,7 +24,7 @@ class OpenProjectTool extends Tool
     /** Runs in the editor window when one is running, else here. */
     public function handle(Request $request): Response
     {
-        return app(WindowRouter::class)->run('editor_open_project', $request->all(), false, fn () => $this->local($request));
+        return app(WindowRouter::class)->run('editor_open_project', $request->all(), true, fn () => $this->local($request));
     }
 
     public function local(Request $request): Response

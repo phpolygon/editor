@@ -94,13 +94,38 @@ class WindowRouterTest extends TestCase
         EditorServer::tool(EditorCommandTool::class, ['command' => 'save_scene'])->assertHasErrors(['restarted']);
     }
 
-    public function test_reading_is_not_stopped_by_a_mode_change(): void
+    public function test_reading_neither_stops_at_nor_uses_up_a_closed_window(): void
     {
         $this->gateway->window = 100;
         EditorServer::tool(StatusTool::class)->assertOk();
         $this->gateway->window = null;
 
         EditorServer::tool(StatusTool::class)->assertOk()->assertSee('"mode": "standalone"');
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'save_scene'])
+            ->assertHasErrors(['no longer running']);
+    }
+
+    public function test_reading_does_not_use_up_the_notice_of_a_new_window(): void
+    {
+        EditorServer::tool(OpenProjectTool::class, ['dir' => $this->fixture])->assertOk();
+        $this->gateway->window = 100;
+        EditorServer::tool(StatusTool::class)->assertOk();
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'list_scenes'])->assertOk();
+
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'save_scene'])
+            ->assertHasErrors(['window is running now']);
+    }
+
+    public function test_opening_a_project_runs_and_reports_the_change(): void
+    {
+        $this->gateway->window = 100;
+        EditorServer::tool(StatusTool::class)->assertOk();
+        $this->gateway->window = null;
+
+        EditorServer::tool(OpenProjectTool::class, ['dir' => $this->fixture])
+            ->assertOk()->assertSee(['"opened": true', 'no longer running']);
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'list_scenes'])->assertOk();
+        EditorServer::tool(EditorCommandTool::class, ['command' => 'load_scene', 'arguments' => '{"sceneName":"MainScene"}'])->assertOk();
     }
 
     public function test_a_lost_answer_is_reported_as_unknown_and_not_replayed_here(): void

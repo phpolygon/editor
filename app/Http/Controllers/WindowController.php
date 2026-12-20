@@ -30,6 +30,9 @@ class WindowController extends Controller
     /** Commands that write project files, so lists and caches on screen go stale. */
     private const WRITES_FILES = '/^(save|delete|rename|import|convert|create_prefab_class|bake|transpile|create_game_project|install)/';
 
+    /** Commands after which meshes, materials or textures on screen may be stale. */
+    private const WRITES_ASSETS = '/^((save|delete|rename)_(mesh|material|texture|terrain)|bake_|import_)/';
+
     /** Only the local bridge of the desktop driver can set the marker attribute. */
     public function external(Request $request, PageState $page, UnsavedGuard $guard): JsonResponse
     {
@@ -92,7 +95,8 @@ class WindowController extends Controller
             'project' => $projectBefore !== $context->projectDir,
             'changed' => $changed,
             'replaced' => $replaced,
-            'assets' => $ok && preg_match(self::WRITES_FILES, $command) === 1,
+            'files' => $ok && preg_match(self::WRITES_FILES, $command) === 1,
+            'assets' => $ok && preg_match(self::WRITES_ASSETS, $command) === 1,
             'sceneName' => $command === 'load_scene'
                 ? (string) preg_replace('/^.*\\\\/', '', (string) ($commandArgs['sceneName'] ?? $commandArgs['scene'] ?? ''))
                 : null,

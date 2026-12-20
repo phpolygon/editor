@@ -86,7 +86,8 @@ class WindowControllerTest extends TestCase
 
         [, $saved] = $this->command('save_scene');
 
-        $this->assertTrue($saved['assets']);
+        $this->assertTrue($saved['files']);
+        $this->assertFalse($saved['assets']);
         $this->assertSame(['scene'], $saved['changed']);
         $this->assertFalse($this->page('GET', '/api/editor/state')['scene']['unsaved']);
     }
@@ -154,6 +155,22 @@ class WindowControllerTest extends TestCase
         [$body] = $this->command('load_ui_layout', ['name' => 'Hud']);
         $this->assertFalse($body['isError'], $body['text']);
         $this->assertFalse($this->page('GET', '/api/editor/state')['ui']['unsaved']);
+    }
+
+    public function test_unsaved_panel_layouts_are_protected(): void
+    {
+        [, $created] = $this->command('create_panel_layout', ['name' => 'Hud']);
+        $this->assertSame(['panel'], $created['replaced']);
+        $this->command('add_layout_element', ['id' => 'title']);
+
+        [$body] = $this->command('create_panel_layout', ['name' => 'Menu']);
+        $this->assertTrue($body['isError']);
+        $this->assertStringContainsString('panel layout "Hud"', $body['text']);
+
+        $this->command('save_panel_layout');
+        [$body] = $this->command('load_panel_layout', ['name' => 'Hud']);
+        $this->assertFalse($body['isError'], $body['text']);
+        $this->assertFalse($this->page('GET', '/api/editor/state')['panel']['unsaved']);
     }
 
     public function test_the_project_is_not_switched_away_from_unsaved_work(): void

@@ -834,7 +834,7 @@ watch(
 
 // Meshes or materials were rewritten from outside: build the objects anew.
 watch(
-    () => useExternalStore().filesRevision,
+    () => useExternalStore().assetsRevision,
     () => {
         if (!sync) return;
         gizmo?.detach();

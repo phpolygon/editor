@@ -557,6 +557,7 @@ export const useSceneStore = defineStore('scene', () => {
         entityCount,
         findEntity,
         applyExternal,
+        preloadAssets,
         expandPreview,
         spawnCodePrefab,
         fetchSceneList,

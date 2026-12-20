@@ -11,7 +11,8 @@ use PHPolygon\Editor\EditorContext;
 /**
  * Decides, call by call, whether a tool runs in the running editor window or in
  * this process. The two have separate documents, so a change between them is
- * never silent: the call that notices it is not executed.
+ * never silent: the next call that would change something is not executed.
+ * Reading in between does not use the warning up.
  */
 final class WindowRouter
 {
@@ -23,12 +24,15 @@ final class WindowRouter
 
     private int $window = 0;
 
+    /** A mode change the caller has not been told about yet. */
+    private ?string $pending = null;
+
     public function __construct(private readonly WindowGateway $gateway) {}
 
     /**
      * @param  array<string, mixed>  $arguments
      * @param  \Closure(): Response  $local  the tool in this process
-     * @param  bool  $mutates  whether a mode change must stop the call
+     * @param  bool  $mutates  whether an unreported mode change must stop the call
      */
     public function run(string $tool, array $arguments, bool $mutates, \Closure $local): Response
     {
@@ -39,17 +43,30 @@ final class WindowRouter
         }
 
         $mode = $connection === null ? self::STANDALONE : self::WINDOW;
-        $notice = $this->transition($mode, $connection?->id() ?? 0);
-        if ($notice !== null && $mutates) {
+        $this->pending = $this->transition($mode, $connection?->id() ?? 0) ?? $this->pending;
+        $notice = $this->pending;
+        // Opening a project is the answer to such a change: it runs and reports it.
+        $opening = $tool === 'editor_open_project';
+        if ($notice !== null && $mutates && ! $opening) {
+            $this->pending = null;
             $connection?->close();
 
             return Response::error($notice.' This call was NOT executed; check editor_status and repeat it if it still applies.');
         }
 
-        if ($connection === null) {
-            return $local();
+        $response = $connection === null ? $local() : $this->forward($connection, $tool, $arguments);
+        if ($notice !== null && $opening && ! $response->isError()) {
+            $this->pending = null;
+
+            return Response::text($response->content()."\n\nNote: ".$notice);
         }
 
+        return $response;
+    }
+
+    /** @param  array<string, mixed>  $arguments */
+    private function forward(WindowConnection $connection, string $tool, array $arguments): Response
+    {
         try {
             $reply = $connection->call($tool, $arguments);
         } catch (WindowUnreachable $e) {
@@ -71,8 +88,8 @@ final class WindowRouter
         if ($before === self::WINDOW && $mode === self::STANDALONE) {
             $this->forgetLocalSession();
 
-            return 'The editor window is no longer running. This MCP server now works on its own, with no project open: '
-                .'call editor_open_project again. Whatever the window had not saved went with it.';
+            return 'The editor window is no longer running. This MCP server now works on its own: it dropped its '
+                .'project (open one with editor_open_project). Whatever the window had not saved went with it.';
         }
         if ($before === self::WINDOW && $previous !== $window) {
             return 'The editor window was restarted, so its open documents may have changed.';

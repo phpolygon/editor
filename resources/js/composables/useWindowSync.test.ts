@@ -27,6 +27,7 @@ import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
 import { useUiEditorStore } from '@/stores/uiEditor';
 import { useExternalStore } from '@/stores/external';
+import { usePanelEditorStore } from '@/stores/panelEditor';
 
 const mocks = commands as unknown as Record<string, Mock>;
 
@@ -36,6 +37,7 @@ const event = (over: Partial<ExternalEvent> = {}): ExternalEvent => ({
     project: false,
     changed: ['scene'],
     replaced: [],
+    files: false,
     assets: false,
     sceneName: null,
     prefab: null,
@@ -131,9 +133,30 @@ describe('useWindowSync', () => {
     it('refreshes the file lists after files were written', async () => {
         mocks.listUiLayouts.mockResolvedValue({ layouts: ['Hud'] });
 
-        await send(event({ command: 'save_material', changed: [], assets: true }));
+        await send(event({ command: 'save_material', changed: [], files: true, assets: true }));
 
         expect(useUiEditorStore().layoutList).toEqual(['Hud']);
         expect(useExternalStore().filesRevision).toBe(1);
+        expect(useExternalStore().assetsRevision).toBe(1);
+        expect(mocks.getMeshes).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the viewport caches when other files were written', async () => {
+        await send(event({ command: 'save_scene', files: true }));
+
+        expect(useExternalStore().filesRevision).toBe(1);
+        expect(useExternalStore().assetsRevision).toBe(0);
+    });
+
+    it('shows a panel layout changed from outside', async () => {
+        const panel = usePanelEditorStore();
+        const elements = { title: { x: 1, y: 2, w: 3, h: 4 } };
+        mocks.getExternalState.mockResolvedValue(state({ panel: { name: 'Hud', elements, unsaved: true } }));
+
+        await send(event({ changed: ['panel'] }));
+
+        expect(panel.name).toBe('Hud');
+        expect(Object.keys(panel.elements)).toEqual(['title']);
+        expect(panel.dirty).toBe(true);
     });
 });
