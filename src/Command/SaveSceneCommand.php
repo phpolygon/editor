@@ -8,9 +8,14 @@ use PHPolygon\Component\Transform3D;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Project\ProjectCode;
+use PHPolygon\Editor\Scene\DeclarativeSceneFile;
 use PHPolygon\Editor\Scene\DroppedPropertyDetector;
 use PHPolygon\Editor\Scene\PrefabFlattener;
+use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\Scene\SceneRoundTripCheck;
+use PHPolygon\Editor\SceneDocument;
+use PHPolygon\Editor\Support\JsonFile;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
 
@@ -55,29 +60,50 @@ class SaveSceneCommand implements CommandInterface
             mkdir($scenesDir, 0755, true);
         }
 
+        $origin = $doc->getOrigin();
+        if ($origin !== null) {
+            $this->assertMayOverwrite($origin);
+            $path = $origin->path;
+            $format = $origin->format;
+
+            // Nothing to write: leave the file byte for byte as it is.
+            if (! $flatten && is_file($path) && SceneOrigin::contentHash($doc->toArray()) === $origin->contentHash) {
+                $doc->markClean();
+
+                return ['saved' => $path, 'dirty' => false, 'format' => $format, 'unchanged' => true];
+            }
+        } else {
+            // A document without a source file goes where its name says.
+            $jsonPath = Path::join($scenesDir, $sceneName.'.scene.json');
+            $className = str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $sceneName)));
+            $format = is_file($jsonPath) ? SceneOrigin::JSON : SceneOrigin::PHP;
+            $path = $format === SceneOrigin::JSON ? $jsonPath : Path::join($scenesDir, $className.'.php');
+            if ($format === SceneOrigin::PHP) {
+                $this->assertNewSceneFile($path, $scenesDir, is_string($data['_scene'] ?? null) ? $data['_scene'] : $className);
+            }
+        }
+
         // A scene loaded from an exported JSON snapshot is saved back as JSON,
         // not regenerated as a PHP class. PHP scenes stay the canonical source.
-        $jsonPath = Path::join($scenesDir, $sceneName.'.scene.json');
-        if (is_file($jsonPath)) {
-            file_put_contents($jsonPath, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-            $doc->markClean();
+        if ($format === SceneOrigin::JSON) {
+            JsonFile::write($path, $data);
+            $this->saved($doc, $path, $format, $data);
 
             return $this->withFlattenReport(
-                ['saved' => $jsonPath, 'dirty' => false, 'format' => 'json'],
+                ['saved' => $path, 'dirty' => false, 'format' => 'json'],
                 $flattened,
             );
         }
 
-        $className = str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $sceneName)));
-        $path = Path::join($scenesDir, $className.'.php');
         /** @var list<array<string, mixed>> $entities */
         $entities = is_array($data['entities'] ?? null) ? array_values($data['entities']) : [];
-        $data['entities'] = $this->completePlacements($entities);
-        $generated = $context->transpiler->fromArray($data);
+        $completed = $data;
+        $completed['entities'] = $this->completePlacements($entities);
+        $generated = $context->transpiler->fromArray($completed);
 
         // Run it before it replaces the file: a value this engine's generator
         // cannot write would otherwise be gone for good.
-        $check = SceneRoundTripCheck::check($data, $generated, $context->transpiler);
+        $check = SceneRoundTripCheck::check($completed, $generated, $context->transpiler);
         if ($check['lost'] !== []) {
             throw new RuntimeException(
                 'Not saved, the PHP scene would lose data: '.implode('; ', array_slice($check['lost'], 0, 5))
@@ -87,12 +113,12 @@ class SaveSceneCommand implements CommandInterface
         }
 
         file_put_contents($path, $generated);
-        $doc->markClean();
+        $this->saved($doc, $path, $format, $data);
 
         // Saving is the point where a component the generator cannot express
         // loses its values. Report it rather than let the next scene load come
         // back with an empty mesh graph or heightmap and no explanation.
-        $dropped = DroppedPropertyDetector::detect($data, $generated);
+        $dropped = DroppedPropertyDetector::detect($completed, $generated);
 
         $warning = DroppedPropertyDetector::describe($dropped);
         if ($check['changed'] !== []) {
@@ -107,6 +133,55 @@ class SaveSceneCommand implements CommandInterface
             'dropped' => $dropped,
             'warning' => $warning,
         ], $flattened);
+    }
+
+    /**
+     * @throws RuntimeException when the loaded file must not be rewritten
+     */
+    private function assertMayOverwrite(SceneOrigin $origin): void
+    {
+        $refusal = $origin->saveRefusal();
+        if ($refusal !== null) {
+            throw new RuntimeException("Not saved. {$refusal} The file is unchanged.");
+        }
+
+        clearstatcache(true, $origin->path);
+        if (is_file($origin->path) && $origin->fileHash !== null && md5_file($origin->path) !== $origin->fileHash) {
+            throw new RuntimeException(
+                'Not saved. '.basename($origin->path).' changed on disk since it was loaded; load the scene again.'
+            );
+        }
+    }
+
+    /**
+     * A document that was not loaded from a file must not replace hand-written
+     * code, nor declare a class another file already declares.
+     */
+    private function assertNewSceneFile(string $path, string $scenesDir, string $class): void
+    {
+        if (is_file($path)) {
+            $reason = DeclarativeSceneFile::handWritten((string) file_get_contents($path));
+            if ($reason !== null) {
+                throw new RuntimeException('Not saved. '.basename($path)." exists and {$reason}.");
+            }
+
+            return;
+        }
+
+        foreach (glob($scenesDir.DIRECTORY_SEPARATOR.'*.php') ?: [] as $file) {
+            foreach (ProjectCode::declaredNames((string) file_get_contents($file)) as $name) {
+                if (strcasecmp(ltrim($name, '\\'), $class) === 0) {
+                    throw new RuntimeException('Not saved. '.basename($file)." already declares {$class}.");
+                }
+            }
+        }
+    }
+
+    /** @param  array<string, mixed>  $data  what the file now holds */
+    private function saved(SceneDocument $doc, string $path, string $format, array $data): void
+    {
+        $doc->setOrigin(($doc->getOrigin() ?? new SceneOrigin($path, $format))->written($data));
+        $doc->markClean();
     }
 
     /**

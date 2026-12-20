@@ -62,6 +62,7 @@ class CreatePrefabClassCommand implements CommandInterface
         if ($entity === null) {
             throw new RuntimeException("Entity not found: {$entityName}");
         }
+        $doc->assertComplete($entityName);
 
         if (is_string($entity['prefab'] ?? null) && $entity['prefab'] !== '') {
             throw new RuntimeException(

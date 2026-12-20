@@ -9,8 +9,11 @@ use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Project\ProjectCode;
+use PHPolygon\Editor\Scene\DeclarativeSceneFile;
 use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Scene\SceneClassResolver;
+use PHPolygon\Editor\Scene\SceneOrigin;
+use PHPolygon\Editor\Scene\SceneReader;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\HeadlessEngine;
 use PHPolygon\Editor\Support\Path;
@@ -99,17 +102,43 @@ class LoadSceneCommand implements CommandInterface
         HeadlessEngine::ensure();
 
         $scene = new $className;
-        $data = $context->transpiler->toArray($scene);
+        ['data' => $data, 'skipped' => $skipped] = SceneReader::read($scene);
 
         // build() just populated the mesh/material registries; snapshot them so
         // subsequent get_mesh / get_material requests (fresh, empty registries)
         // can still serve assets the scene created imperatively.
         ProjectAssetCache::capture($context->projectDir);
 
-        // The document keeps the flat, on-disk component shape; the frontend
-        // gets the nested shape it consumes for rendering and inspecting.
-        $context->setActiveDocument(new SceneDocument($data));
-        $data['entities'] = EntityFormatter::nestComponents($data['entities'] ?? []);
+        return $this->activate($context, $data, new SceneOrigin(
+            $sceneFile,
+            SceneOrigin::PHP,
+            md5_file($sceneFile) ?: null,
+            SceneOrigin::contentHash($data),
+            DeclarativeSceneFile::handWritten((string) file_get_contents($sceneFile)),
+            $skipped,
+        ));
+    }
+
+    /**
+     * Make the loaded data the active document and describe it to the caller.
+     *
+     * The document keeps the flat, on-disk component shape; the frontend gets
+     * the nested shape it consumes for rendering and inspecting.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function activate(EditorContext $context, array $data, SceneOrigin $origin): array
+    {
+        $document = new SceneDocument($data);
+        $document->setOrigin($origin);
+        $context->setActiveDocument($document);
+
+        $data['entities'] = EntityFormatter::nestComponents(
+            is_array($data['entities'] ?? null) ? $data['entities'] : [],
+        );
+        $data['readOnly'] = $origin->saveRefusal();
+        $data['skippedComponents'] = $origin->skipped;
 
         return $data;
     }
@@ -154,13 +183,14 @@ class LoadSceneCommand implements CommandInterface
             $data['name'] = $sceneName;
         }
 
-        // The document keeps the flat, on-disk component shape; the frontend
-        // gets the nested shape (mirrors the PHP-scene path).
-        $context->setActiveDocument(new SceneDocument($data));
-        $data['entities'] = EntityFormatter::nestComponents(
-            is_array($data['entities'] ?? null) ? $data['entities'] : [],
-        );
+        $live = $sceneName === $context->manifest->liveWorldScene && $context->manifest->liveWorldCommand !== '';
 
-        return $data;
+        return $this->activate($context, $data, new SceneOrigin(
+            $path,
+            SceneOrigin::JSON,
+            md5((string) $raw),
+            SceneOrigin::contentHash($data),
+            $live ? 'it is exported from the running game and overwritten on the next load' : null,
+        ));
     }
 }

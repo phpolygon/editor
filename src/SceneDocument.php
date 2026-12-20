@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor;
 
+use PHPolygon\Editor\Scene\SceneOrigin;
+
 class SceneDocument
 {
     /** @var array<string, mixed> */
@@ -16,6 +18,8 @@ class SceneDocument
     private array $redoStack = [];
 
     private bool $dirty = false;
+
+    private ?SceneOrigin $origin = null;
 
     private const MAX_UNDO = 100;
 
@@ -44,6 +48,46 @@ class SceneDocument
         $this->data = $data;
     }
 
+    /** Where the document was loaded from; null for one built in memory. */
+    public function getOrigin(): ?SceneOrigin
+    {
+        return $this->origin;
+    }
+
+    public function setOrigin(?SceneOrigin $origin): void
+    {
+        $this->origin = $origin;
+    }
+
+    /**
+     * Refuses to write out an entity (with its subtree) that lost components
+     * when the scene was read.
+     *
+     * @throws \RuntimeException
+     */
+    public function assertComplete(string $entityName): void
+    {
+        $names = [];
+        $walk = function (array $entity) use (&$walk, &$names): void {
+            $names[] = $entity['name'] ?? '';
+            foreach (is_array($entity['children'] ?? null) ? $entity['children'] : [] as $child) {
+                $walk($child);
+            }
+        };
+        $walk($this->getEntity($entityName) ?? []);
+
+        $lost = array_filter(
+            $this->origin?->skipped ?? [],
+            static fn (array $skipped): bool => in_array($skipped['entity'], $names, true),
+        );
+        if ($lost !== []) {
+            throw new \RuntimeException(
+                "Not saved: '{$entityName}' has components the editor could not read ("
+                .implode(', ', array_unique(array_column($lost, 'component'))).'), so they would be missing.'
+            );
+        }
+    }
+
     public function isDirty(): bool
     {
         return $this->dirty;
@@ -65,6 +109,7 @@ class SceneDocument
         $this->data = $other->data;
         $this->undoStack = $other->undoStack;
         $this->redoStack = $other->redoStack;
+        $this->origin = $other->origin;
     }
 
     /** @return array<string, mixed> */
@@ -91,6 +136,7 @@ class SceneDocument
             'data' => $this->data,
             'undo' => self::withinBudget($this->undoStack),
             'redo' => self::withinBudget($this->redoStack),
+            'origin' => $this->origin?->toArray(),
         ];
     }
 
@@ -114,6 +160,7 @@ class SceneDocument
         $document = new self($data);
         $document->undoStack = self::snapshotList($state['undo'] ?? null);
         $document->redoStack = self::snapshotList($state['redo'] ?? null);
+        $document->origin = SceneOrigin::fromArray($state['origin'] ?? null);
 
         return $document;
     }

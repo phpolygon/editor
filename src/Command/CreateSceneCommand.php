@@ -8,6 +8,7 @@ use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Scene\SceneClassResolver;
+use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\Path;
 use RuntimeException;
@@ -64,7 +65,9 @@ class CreateSceneCommand implements CommandInterface
 
         file_put_contents($path, $context->transpiler->fromArray($data));
 
-        $context->setActiveDocument(new SceneDocument($data));
+        $document = new SceneDocument($data);
+        $document->setOrigin(new SceneOrigin($path, SceneOrigin::PHP, md5_file($path) ?: null, SceneOrigin::contentHash($data)));
+        $context->setActiveDocument($document);
 
         // Nested (empty) entities, mirroring load_scene's frontend shape.
         $data['entities'] = [];

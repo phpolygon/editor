@@ -103,7 +103,13 @@ final class PrefabBaseline
             return null;
         }
 
-        $tree = self::treeOf($declaration, new AttributeSerializer);
+        // Contents that cannot be serialized completely are no contents: a
+        // flattened or edited prefab must not come back with less.
+        try {
+            $tree = self::treeOf($declaration, new AttributeSerializer);
+        } catch (Throwable) {
+            return null;
+        }
         if ($rootName !== null && $rootName !== '') {
             $tree['name'] = $rootName;
         }
@@ -127,7 +133,11 @@ final class PrefabBaseline
             if (! $component instanceof ComponentInterface) {
                 continue;
             }
-            $data = $serializer->toArray($component);
+            try {
+                $data = $serializer->toArray($component);
+            } catch (Throwable) {
+                continue;
+            }
             $class = is_string($data['_class'] ?? null) ? $data['_class'] : $component::class;
             $baseline[$class] = $data;
         }

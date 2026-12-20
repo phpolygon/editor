@@ -11,6 +11,7 @@ use PHPolygon\Editor\Scene\EntityFormatter;
 use PHPolygon\Editor\Scene\PrefabBaseline;
 use PHPolygon\Editor\Scene\PrefabClassFile;
 use PHPolygon\Editor\Scene\PrefabClassGenerator;
+use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
 
@@ -60,6 +61,7 @@ class LoadPrefabClassCommand implements CommandInterface
             'name' => $this->rootName($class),
             'entities' => [$root],
         ]);
+        $document->setOrigin(new SceneOrigin($class, SceneOrigin::PREFAB));
         $context->setActiveDocument($document);
 
         return [

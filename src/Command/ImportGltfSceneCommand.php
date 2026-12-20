@@ -10,6 +10,7 @@ use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Gltf\GlbParser;
 use PHPolygon\Editor\Project\ProjectAssetCache;
 use PHPolygon\Editor\Scene\SceneClassResolver;
+use PHPolygon\Editor\Scene\SceneOrigin;
 use PHPolygon\Editor\SceneDocument;
 use PHPolygon\Editor\Support\Path;
 use PHPolygon\Geometry\MeshRegistry;
@@ -161,7 +162,9 @@ class ImportGltfSceneCommand implements CommandInterface
             throw new RuntimeException("Failed to write scene file: {$scenePath}");
         }
         $this->writeJson($jsonPath, $data);
-        $context->setActiveDocument(new SceneDocument($data));
+        $document = new SceneDocument($data);
+        $document->setOrigin(new SceneOrigin($jsonPath, SceneOrigin::JSON, md5_file($jsonPath) ?: null, SceneOrigin::contentHash($data)));
+        $context->setActiveDocument($document);
 
         return [
             'imported' => true,

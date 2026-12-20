@@ -35,6 +35,7 @@ class SavePrefabCommand implements CommandInterface
         if ($entity === null) {
             throw new RuntimeException("Entity not found: {$entityName}");
         }
+        $doc->assertComplete($entityName);
 
         $prefabName = is_string($this->args['prefabName'] ?? null) && $this->args['prefabName'] !== ''
             ? $this->args['prefabName']
