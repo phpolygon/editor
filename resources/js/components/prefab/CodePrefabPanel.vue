@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { listCodePrefabs, type CodePrefabEntry } from '@/bridge/commands';
 import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
+import { useExternalStore } from '@/stores/external';
 
 const sceneStore = useSceneStore();
 const selectionStore = useSelectionStore();
@@ -61,6 +62,7 @@ async function spawn(entry: CodePrefabEntry) {
 }
 
 onMounted(refresh);
+watch(() => useExternalStore().filesRevision, refresh);
 </script>
 
 <template>

@@ -1,4 +1,4 @@
-import { post } from './api';
+import { get, post } from './api';
 import type {
     ComponentData,
     ComponentListResponse,
@@ -793,4 +793,35 @@ export function createTerrainEntity(args: {
     scatterSets: number;
 }> {
     return cmd('create_terrain_entity', args as Record<string, unknown>);
+}
+
+// --- Commands from outside the window (MCP) --------------------------------
+
+export interface ExternalScene {
+    name: string;
+    entities: EntityNode[];
+    unsaved: boolean;
+}
+
+export interface ExternalState {
+    /** Counts outside commands; see reportPageState. */
+    revision: number;
+    scene: ExternalScene | null;
+    ui: (UiLayoutData & { unsaved: boolean }) | null;
+    panel: (PanelLayoutData & { unsaved: boolean }) | null;
+}
+
+export function getExternalState(): Promise<ExternalState> {
+    return get('/state');
+}
+
+export function reportPageState(state: {
+    /** The last revision the page has applied; older reports are ignored. */
+    revision: number;
+    scene: boolean;
+    ui: boolean;
+    panel: boolean;
+    editingPrefab: string | null;
+}): Promise<unknown> {
+    return post('/ui-state', state);
 }

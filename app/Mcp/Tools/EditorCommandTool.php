@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\Window\WindowRouter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -19,10 +20,22 @@ Execute any PHPolygon editor command through the command bus. Open a project fir
 Do not guess command or argument names: call editor_list_commands (filter by group, search or command)
 to get every command with its arguments, types and defaults. editor_status shows the open project and
 the active documents. Returns the command result as JSON, or an error that names the expected arguments.
+
+While an editor window is running, commands act on its open project and documents and the user sees the
+result. A command that would discard the user's unsaved changes is refused; add "discardUnsaved": true to
+the arguments only after the user has agreed.
 TXT)]
 class EditorCommandTool extends Tool
 {
+    /** Runs in the editor window when one is running, else here. */
     public function handle(Request $request): Response
+    {
+        $mutates = preg_match('/^(list|get)_/', (string) $request->get('command', '')) !== 1;
+
+        return app(WindowRouter::class)->run('editor_command', $request->all(), $mutates, fn () => $this->local($request));
+    }
+
+    public function local(Request $request): Response
     {
         $command = (string) $request->get('command', '');
         if ($command === '') {
@@ -38,6 +51,9 @@ class EditorCommandTool extends Tool
                 return Response::error('"arguments" must be a JSON object, e.g. {"name":"Player"}.');
             }
         }
+
+        // Only the window needs it (see UnsavedGuard); the commands do not know it.
+        unset($args['discardUnsaved']);
 
         $bus = app(EditorCommandBus::class);
         $class = $bus->getCommandClass($command);

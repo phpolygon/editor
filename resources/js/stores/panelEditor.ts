@@ -22,6 +22,20 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
         elements.value = data.elements ?? {};
     }
 
+    /** The layout as the backend holds it after a command from outside the window. */
+    function applyExternal(doc: (PanelLayoutData & { unsaved: boolean }) | null) {
+        if (!doc) {
+            name.value = '';
+            elements.value = {};
+            selectedId.value = null;
+            dirty.value = false;
+            return;
+        }
+        apply(doc);
+        if (selectedId.value && !elements.value[selectedId.value]) selectedId.value = null;
+        dirty.value = doc.unsaved;
+    }
+
     async function fetchLayoutList() {
         try {
             layoutList.value = (await commands.listPanelLayouts()).layouts;
@@ -102,6 +116,7 @@ export const usePanelEditorStore = defineStore('panelEditor', () => {
         opened,
         elementIds,
         selectedElement,
+        applyExternal,
         fetchLayoutList,
         create,
         load,

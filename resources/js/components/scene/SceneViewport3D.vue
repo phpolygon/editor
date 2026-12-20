@@ -8,6 +8,7 @@ import { useSceneStore } from '@/stores/scene';
 import { useSelectionStore } from '@/stores/selection';
 import { useTerrainEditorStore } from '@/stores/terrainEditor';
 import { useViewportStore } from '@/stores/viewport';
+import { useExternalStore } from '@/stores/external';
 import { EntitySync } from '@/three/entitySync';
 import { applyBrush, anchorAt, type StrokeAnchor } from '@/terrain/brushes';
 import { type Heightmap } from '@/terrain/heightmap';
@@ -827,6 +828,21 @@ watch(
         bindSculptTarget();
         if (enabled) gizmo?.detach();
         else attachGizmo();
+        invalidate();
+    },
+);
+
+// Meshes or materials were rewritten from outside: build the objects anew.
+watch(
+    () => useExternalStore().filesRevision,
+    () => {
+        if (!sync) return;
+        gizmo?.detach();
+        sync.dispose();
+        sync.sync(renderEntities.value);
+        refreshOutline();
+        attachGizmo();
+        bindSculptTarget();
         invalidate();
     },
 );

@@ -12,7 +12,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('PHPolygon Editor')]
-#[Version('0.2.0')]
+#[Version('0.3.0')]
 #[Instructions(<<<'TXT'
 This server drives the PHPolygon game editor through its command bus.
 
@@ -25,8 +25,11 @@ Workflow:
 3. editor_list_commands lists every command with its arguments; editor_status
    shows the open project, engine version, active documents and unsaved changes.
 
-This server runs in its own process. It does not see or change the in-memory
-state of a running editor window; only files written to disk are shared.
+When an editor window is running (`php artisan native:vio`), every call acts on
+it: same open project, same documents, and the user sees the changes live.
+Without one, this server keeps its own documents and only files on disk are
+shared. editor_status reports which of the two applies ("mode"). In window mode
+a call that would discard the user's unsaved changes is refused.
 
 Notes:
 - Most commands need an active document: after opening a project, run create_scene

@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\Window\WindowRouter;
 use Composer\InstalledVersions;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -10,15 +11,26 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 use PHPolygon\Editor\EditorContext;
 use PHPolygon\Editor\Support\Path;
+use PHPolygon\Editor\Window\DocumentState;
+use PHPolygon\Editor\Window\UnsavedGuard;
 
 #[Name('editor_status')]
-#[Description('Current state of this MCP editor session: open project, engine versions, active scene, UI layout and panel layout, and whether they have unsaved changes. This process is independent of any running editor window.')]
+#[Description('Current state of this MCP editor session: open project, engine versions, active scene, UI layout and panel layout, and whether they have unsaved changes. "mode" is "window" when calls act on the running editor window (the documents the user sees), else "standalone".')]
 class StatusTool extends Tool
 {
     private const ENGINE_PACKAGE = 'phpolygon/phpolygon';
 
+    /** Runs in the editor window when one is running, else here. */
     public function handle(Request $request): Response
     {
+        return app(WindowRouter::class)->run('editor_status', [], false, fn () => $this->local($request));
+    }
+
+    public function local(Request $request): Response
+    {
+        // Inside the window the call arrives over the bridge.
+        $inWindow = request()->attributes->get('nativephp-vio.bridge') === true;
+        $guard = app(UnsavedGuard::class);
         $context = app(EditorContext::class);
         $open = $context->projectDir !== ''
             && is_file(Path::join($context->projectDir, 'phpolygon.project.json'));
@@ -28,6 +40,7 @@ class StatusTool extends Tool
         $panels = $context->getActivePanelLayout();
 
         return Response::text(json_encode([
+            'mode' => $inWindow ? WindowRouter::WINDOW : WindowRouter::STANDALONE,
             'projectOpen' => $open,
             'project' => $open ? [
                 'dir' => $context->projectDir,
@@ -42,23 +55,17 @@ class StatusTool extends Tool
             'activeScene' => $scene === null ? null : [
                 'name' => $scene->getName(),
                 'entityCount' => count($scene->getEntities()),
-                'unsaved' => $scene->isDirty(),
+                'unsaved' => $inWindow ? $guard->unsaved($context, 'scene') : $scene->isDirty(),
                 'canUndo' => $scene->canUndo(),
                 'canRedo' => $scene->canRedo(),
             ],
             'activeUiLayout' => $widgets === null ? null : [
                 'name' => $widgets->getName(),
-                'unsaved' => $this->differsFromFile(
-                    Path::join($context->getUiDir(), $widgets->getName().'.ui.json'),
-                    $widgets->toFileArray(),
-                ),
+                'unsaved' => $inWindow ? $guard->unsaved($context, 'ui') : DocumentState::isUnsaved($context, 'ui'),
             ],
             'activePanelLayout' => $panels === null ? null : [
                 'name' => $panels->getName(),
-                'unsaved' => $this->differsFromFile(
-                    Path::join($context->getPanelLayoutsDir(), $panels->getName().'.layout.json'),
-                    $panels->toArray(),
-                ),
+                'unsaved' => $inWindow ? $guard->unsaved($context, 'panel') : DocumentState::isUnsaved($context, 'panel'),
             ],
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
@@ -77,21 +84,5 @@ class StatusTool extends Tool
         }
 
         return null;
-    }
-
-    /**
-     * Layout documents carry no dirty flag, so "unsaved" is answered by
-     * comparing them with what is on disk.
-     *
-     * @param  array<string, mixed>  $current
-     */
-    private function differsFromFile(string $path, array $current): bool
-    {
-        if (! is_file($path)) {
-            return true;
-        }
-
-        return json_decode((string) file_get_contents($path), true)
-            != json_decode((string) json_encode($current), true);
     }
 }

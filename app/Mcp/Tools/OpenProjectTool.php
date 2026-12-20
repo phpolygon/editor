@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\Window\WindowRouter;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -20,7 +21,13 @@ use PHPolygon\Editor\Registry\ComponentRegistry;
 #[Description('Open a PHPolygon game project so subsequent editor commands operate on it. Call this FIRST, before any scene/asset/ui command — otherwise commands fail with "No active scene document" or an empty context. Argument: dir (absolute path to the project directory that contains phpolygon.project.json).')]
 class OpenProjectTool extends Tool
 {
+    /** Runs in the editor window when one is running, else here. */
     public function handle(Request $request): Response
+    {
+        return app(WindowRouter::class)->run('editor_open_project', $request->all(), false, fn () => $this->local($request));
+    }
+
+    public function local(Request $request): Response
     {
         $dir = (string) $request->get('dir', '');
 
@@ -93,6 +100,8 @@ class OpenProjectTool extends Tool
             'dir' => $schema->string()
                 ->description('Absolute path to the game project directory (contains phpolygon.project.json).')
                 ->required(),
+            'discardUnsaved' => $schema->boolean()
+                ->description('With a running editor window only: switch projects although the user has unsaved changes. Ask the user first.'),
         ];
     }
 }

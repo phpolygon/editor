@@ -47,6 +47,22 @@ export const useUiEditorStore = defineStore('uiEditor', () => {
         root.value = data.root;
     }
 
+    /** The layout as the backend holds it after a command from outside the window. */
+    function applyExternal(doc: (UiLayoutData & { unsaved: boolean }) | null) {
+        if (!doc) {
+            name.value = '';
+            root.value = null;
+            selectedId.value = null;
+            dirty.value = false;
+            return;
+        }
+        apply(doc);
+        if (!selectedId.value || !findNode(root.value, selectedId.value)) {
+            selectedId.value = root.value?._id ?? null;
+        }
+        dirty.value = doc.unsaved;
+    }
+
     async function fetchLayoutList() {
         try {
             layoutList.value = (await commands.listUiLayouts()).layouts;
@@ -193,6 +209,7 @@ export const useUiEditorStore = defineStore('uiEditor', () => {
         dirty,
         opened,
         selectedWidget,
+        applyExternal,
         fetchLayoutList,
         fetchWidgetTypes,
         create,

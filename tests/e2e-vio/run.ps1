@@ -9,7 +9,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path "$PSScriptRoot\..\.."
-$driver = Resolve-Path "$repo\..\nativephp-vio\bin\nativephp-vio"
+# The installed package, else a checkout next to the editor.
+$driver = "$repo\vendor\phpolygon\nativephp-vio\bin\nativephp-vio"
+if (-not (Test-Path $driver)) { $driver = Resolve-Path "$repo\..\nativephp-vio\bin\nativephp-vio" }
 
 foreach ($old in "$Work\project", "$Work\data", "$Work\driver.log") {
     if (Test-Path $old) { Remove-Item $old -Recurse -Force }
@@ -17,11 +19,24 @@ foreach ($old in "$Work\project", "$Work\data", "$Work\driver.log") {
 New-Item -ItemType Directory -Force "$Work\project", "$Work\data" | Out-Null
 Copy-Item "$repo\tests\e2e\fixtures\sample-project\*" "$Work\project" -Recurse
 $env:VIO_E2E_PROJECT = "$Work\project"
+# A window under test announces itself here only, never where a real MCP client would find it.
+$env:NATIVEPHP_VIO_BRIDGE_DIR = "$Work\bridge"
+Remove-Item "$Work\bridge", "$Work\window-ready", "$Work\other-project" -Recurse -Force -ErrorAction SilentlyContinue
 # A fresh webview profile per run: localStorage (scene mode, panel layout) must not leak between runs.
 # The previous run's webview processes may still hold their profile for a moment, so old ones are removed
 # when possible and never reused.
 Remove-Item "$Work\profiles" -Recurse -Force -ErrorAction SilentlyContinue
 $env:VIO_WEBVIEW2_USER_DATA = "$Work\profiles\$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+
+if ($Scenario -eq 'live-mcp') {
+    # This script starts the window itself and drives it through the MCP stdio server.
+    $args = @()
+    if ($PhpIni) { $args += '-c', $PhpIni }
+    $args += "$repo\tests\e2e-vio\live-mcp.php", "$repo", "$driver", $Work
+    if ($PhpIni) { $args += $PhpIni }
+    & $Php @args
+    exit $LASTEXITCODE
+}
 
 $args = @()
 if ($PhpIni) { $args += '-c', $PhpIni }

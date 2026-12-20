@@ -279,6 +279,45 @@ export const useSceneStore = defineStore('scene', () => {
         return result;
     }
 
+    /**
+     * Take over the scene document as the backend holds it after a command from
+     * outside the window. Never reads the scene file, so nothing is discarded.
+     */
+    async function applyExternal(
+        doc: commands.ExternalScene | null,
+        info: { replaced: boolean; sceneName: string | null; prefab: string | null; writable: boolean },
+    ) {
+        if (!doc) {
+            clearPrefabState();
+            sourceName.value = '';
+            name.value = '';
+            entities.value = [];
+            previewEntities.value = null;
+            dirty.value = false;
+            return;
+        }
+        await preloadAssets();
+        if (info.replaced) {
+            const back = editingPrefab.value ? prefabReturnScene.value : sourceName.value;
+            clearPrefabState();
+            if (info.prefab) {
+                editingPrefab.value = info.prefab;
+                prefabWritable.value = info.writable;
+                prefabReturnScene.value = back;
+            }
+            sourceName.value = info.sceneName ?? '';
+            previewEntities.value = null;
+        }
+        name.value = doc.name;
+        entities.value = normaliseEntities(doc.entities);
+        if (info.replaced) mode.value = resolveMode(doc.name, entities.value);
+        dirty.value = doc.unsaved;
+        if (!editingPrefab.value) {
+            await expandPreview();
+            await preloadAssets();
+        }
+    }
+
     async function refreshHierarchy() {
         const data = await commands.getEntityHierarchy();
         entities.value = normaliseEntities(data.entities);
@@ -517,6 +556,7 @@ export const useSceneStore = defineStore('scene', () => {
         prefabWritable,
         entityCount,
         findEntity,
+        applyExternal,
         expandPreview,
         spawnCodePrefab,
         fetchSceneList,

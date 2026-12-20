@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Mcp\Window\VioWindowGateway;
+use App\Mcp\Window\WindowGateway;
+use App\Mcp\Window\WindowRouter;
 use Illuminate\Support\ServiceProvider;
 use PHPolygon\Editor\Command\AddComponentCommand;
 use PHPolygon\Editor\Command\AddLayoutElementCommand;
@@ -92,6 +95,7 @@ use PHPolygon\Editor\Project\ProjectManifest;
 use PHPolygon\Editor\Project\RecentProjects;
 use PHPolygon\Editor\Registry\ComponentRegistry;
 use PHPolygon\Editor\Registry\SystemRegistry;
+use PHPolygon\Editor\Window\PageState;
 use PHPolygon\Scene\Transpiler\SceneTranspiler;
 
 class EditorServiceProvider extends ServiceProvider
@@ -106,6 +110,13 @@ class EditorServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole() && in_array('mcp:start', $_SERVER['argv'] ?? [], true)) {
             config(['session.driver' => 'array']);
         }
+
+        $this->app->singleton(PageState::class);
+        $this->app->singleton(WindowGateway::class, fn () => new VioWindowGateway(
+            base_path(),
+            (bool) config('nativephp-vio.bridge.enabled'),
+        ));
+        $this->app->singleton(WindowRouter::class);
 
         $this->app->singleton(ComponentRegistry::class);
         $this->app->singleton(SystemRegistry::class);
