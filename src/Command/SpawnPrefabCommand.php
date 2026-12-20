@@ -7,6 +7,7 @@ namespace PHPolygon\Editor\Command;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Scene\EntityLinks;
 use PHPolygon\Editor\SceneDocument;
 use RuntimeException;
 
@@ -58,12 +59,60 @@ class SpawnPrefabCommand implements CommandInterface
             ? $this->args['parent']
             : null;
 
+        [$root, $unresolved] = $this->withFreshIds($doc, $root);
         $spawnedRootName = $this->spawn($doc, $root, $parent);
 
         return [
             'spawned' => $spawnedRootName,
             'parent' => $parent,
+            'unresolvedReferences' => $unresolved,
         ];
+    }
+
+    /**
+     * The ids in a prefab mean something inside the prefab only: give its
+     * entities free ids of this document and point its references at them. A
+     * reference to none of its entities is cleared and reported.
+     *
+     * @param  array<string, mixed>  $root
+     * @return array{array<string, mixed>, list<array{entity: string, component: string, property: string}>}
+     */
+    private function withFreshIds(SceneDocument $doc, array $root): array
+    {
+        $ids = EntityLinks::idsByName([$root]);
+        $referenced = EntityLinks::referenced([$root]);
+        $next = EntityLinks::highestId($doc->getEntities());
+
+        $map = [];
+        $stamp = function (array $node) use (&$stamp, &$map, &$next, $ids, $referenced): array {
+            $id = $ids[is_string($node['name'] ?? null) ? $node['name'] : ''] ?? null;
+            unset($node['id']);
+            if ($id !== null && isset($referenced[$id])) {
+                $node['id'] = $map[$id] = ++$next;
+            }
+            foreach (is_array($node['children'] ?? null) ? $node['children'] : [] as $i => $child) {
+                if (is_array($child)) {
+                    $node['children'][$i] = $stamp($child);
+                }
+            }
+
+            return $node;
+        };
+        $stamped = $stamp($root);
+
+        $unresolved = [];
+        $mapped = EntityLinks::mapEntities(
+            [$stamped],
+            static function (int $id, string $entity, string $component, string $property) use ($map, &$unresolved): ?int {
+                if (! isset($map[$id])) {
+                    $unresolved[] = compact('entity', 'component', 'property');
+                }
+
+                return $map[$id] ?? null;
+            },
+        );
+
+        return [$mapped[0], $unresolved];
     }
 
     /**
@@ -75,6 +124,9 @@ class SpawnPrefabCommand implements CommandInterface
         $name = $this->uniqueName($doc, $base);
 
         $doc->addEntity($name, $parent);
+        if (is_int($node['id'] ?? null)) {
+            $doc->pinId($name, $node['id']);
+        }
 
         /** @var list<array<string, mixed>> $components */
         $components = isset($node['components']) && is_array($node['components']) ? $node['components'] : [];

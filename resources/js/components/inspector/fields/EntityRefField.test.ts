@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import EntityRefField from './EntityRefField.vue';
+import Select from '@/components/ui/Select.vue';
+import { useSceneStore } from '@/stores/scene';
+import { resolveFieldComponent } from './resolveFieldComponent';
+import type { PropertySchemaDTO } from '@/types';
+
+function node(name: string, id?: number) {
+    return { name, id, components: [], children: [] };
+}
+
+function field(props: Record<string, unknown>) {
+    return mount(EntityRefField, { props: { label: 'source', modelValue: null, ...props } });
+}
+
+describe('EntityRefField', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        useSceneStore().entities = [node('Lever', 3), node('entity_7'), node('Lamp')];
+    });
+
+    it('is what every reference property gets', () => {
+        for (const type of ['int', '?int', 'array']) {
+            expect(resolveFieldComponent({ type, entityRef: true } as PropertySchemaDTO)).toBe(EntityRefField);
+        }
+    });
+
+    it('shows the target by name, including a numbered one', () => {
+        expect(field({ modelValue: 3 }).findComponent(Select).props('modelValue')).toBe('Lever');
+        expect(field({ modelValue: 7 }).findComponent(Select).props('modelValue')).toBe('entity_7');
+        expect(field({ modelValue: 99 }).findComponent(Select).props('modelValue')).toBe('#99');
+    });
+
+    it('sends the picked name, and null for none', () => {
+        const wrapper = field({ modelValue: 3 });
+        const select = wrapper.findComponent(Select);
+        select.vm.$emit('update:modelValue', 'Lamp');
+        select.vm.$emit('update:modelValue', ' none');
+
+        expect(wrapper.emitted('update:modelValue')).toEqual([['Lamp'], [null]]);
+    });
+
+    it('edits a list entry by entry', async () => {
+        const wrapper = field({ modelValue: [3, 99], list: true });
+        const rows = wrapper.findAllComponents(Select);
+
+        rows[0].vm.$emit('update:modelValue', 'Lamp');
+        rows[2].vm.$emit('update:modelValue', 'Lever');
+        await wrapper.find('[data-testid="entity-ref-remove"]').trigger('click');
+
+        expect(wrapper.emitted('update:modelValue')).toEqual([[['Lamp', 99]], [[3, 99, 'Lever']], [[99]]]);
+    });
+
+    it('keeps the keys of a map', async () => {
+        const wrapper = field({ modelValue: { head: 3 }, list: true });
+        await wrapper.find('[data-testid="entity-ref-key"]').setValue('arm');
+        wrapper.findAllComponents(Select)[1].vm.$emit('update:modelValue', 'Lamp');
+
+        expect(wrapper.emitted('update:modelValue')).toEqual([[{ head: 3, arm: 'Lamp' }]]);
+    });
+});

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor;
 
+use PHPolygon\Editor\Scene\EntityLinks;
 use PHPolygon\Editor\Scene\SceneOrigin;
 
 class SceneDocument
@@ -310,6 +311,13 @@ class SceneDocument
 
         $this->pushUndo();
 
+        // Ids are taken from the document as it was: a copy's references to an
+        // entity of the selection follow that entity's copy.
+        $ids = EntityLinks::idsByName($this->getEntities());
+        $next = EntityLinks::highestId($this->getEntities());
+        $allCopies = [];
+        $ownIds = [];
+
         $created = [];
         foreach ($existing as $name) {
             $entity = $this->getEntity($name);
@@ -320,6 +328,9 @@ class SceneDocument
             $taken = [];
             $copy = $this->copyWithFreshNames($entity, $this->uniqueName($name, $taken), $taken);
             $parent = $parentName ?? $this->parentNameOf($name);
+            $map = $this->assignCopyIds($entity, $copy, $ids, $next);
+            $allCopies = $map + $allCopies;
+            $ownIds[$copy['name']] = $map;
 
             $entities = $this->getEntities();
             if ($parent === null) {
@@ -329,6 +340,13 @@ class SceneDocument
             }
             $this->data['entities'] = $entities;
             $created[] = $copy['name'];
+        }
+
+        foreach ($ownIds as $copyName => $map) {
+            $map += $allCopies;
+            $this->modifyEntity($copyName, function (array &$entity) use ($map) {
+                $entity = EntityLinks::mapEntities([$entity], static fn (int $id): int => $map[$id] ?? $id)[0];
+            });
         }
 
         $this->dirty = true;
@@ -361,6 +379,41 @@ class SceneDocument
         }
 
         return $entity;
+    }
+
+    /**
+     * Give the copies that stand for an identified entity an id of their own.
+     *
+     * @param  array<string, mixed>  $original
+     * @param  array<string, mixed>  $copy  same shape as $original
+     * @param  array<string, int>  $ids  id by entity name, see {@see EntityLinks::idsByName()}
+     * @return array<int, int> old id => new id
+     */
+    private function assignCopyIds(array $original, array &$copy, array $ids, int &$next): array
+    {
+        $map = [];
+        $referenced = EntityLinks::referenced([$original]);
+        $walk = function (array $from, array $to) use (&$walk, &$map, &$next, $ids, $referenced): array {
+            // The child of a selected parent may itself be a copy made just before.
+            $id = $ids[is_string($from['name'] ?? null) ? $from['name'] : '']
+                ?? (is_int($from['id'] ?? null) ? $from['id'] : null);
+            unset($to['id']);
+            if ($id !== null && (is_int($from['id'] ?? null) || isset($referenced[$id]))) {
+                $to = ['id' => ++$next] + $to;
+                $map[$id] = $next;
+            }
+            if (is_array($to['children'] ?? null)) {
+                $children = array_values(array_filter((array) ($from['children'] ?? []), 'is_array'));
+                foreach ($to['children'] as $i => $child) {
+                    $to['children'][$i] = $walk($children[$i], $child);
+                }
+            }
+
+            return $to;
+        };
+        $copy = $walk($original, $copy);
+
+        return $map;
     }
 
     /**
@@ -453,13 +506,35 @@ class SceneDocument
     public function removeEntity(string $name): void
     {
         $this->pushUndo();
-        $this->data['entities'] = $this->removeEntityFromList($name, $this->getEntities());
+
+        $ids = EntityLinks::idsByName($this->getEntities());
+        $removed = [];
+        foreach (EntityLinks::flatten([$this->getEntity($name)]) as $node) {
+            $id = $ids[is_string($node['name'] ?? null) ? $node['name'] : ''] ?? null;
+            if ($id !== null) {
+                $removed[$id] = true;
+            }
+        }
+
+        $entities = $this->removeEntityFromList($name, $this->getEntities());
+        if ($removed !== []) {
+            $entities = EntityLinks::mapEntities(
+                $entities,
+                static fn (int $id): ?int => isset($removed[$id]) ? null : $id,
+            );
+        }
+        $this->data['entities'] = $entities;
         $this->dirty = true;
     }
 
     public function renameEntity(string $oldName, string $newName): void
     {
         $this->pushUndo();
+        // An id that only exists as an `entity_<n>` name would go with the name.
+        $id = EntityLinks::idsByName($this->getEntities())[$oldName] ?? null;
+        if ($id !== null && isset(EntityLinks::referenced($this->getEntities())[$id])) {
+            $this->pinId($oldName, $id);
+        }
         $entities = $this->getEntities();
         $this->renameEntityInList($oldName, $newName, $entities);
         $this->data['entities'] = $entities;
@@ -530,9 +605,9 @@ class SceneDocument
 
     public function updateProperty(string $entityName, string $componentClass, string $property, mixed $value): void
     {
-        $this->pushUndo();
-        $this->writeProperties($entityName, $componentClass, [$property => $value]);
-        $this->dirty = true;
+        $this->applyPropertyEdits([
+            ['entity' => $entityName, 'component' => $componentClass, 'properties' => [$property => $value]],
+        ]);
     }
 
     /**
@@ -550,7 +625,12 @@ class SceneDocument
      * first override makes one. It stays opt-in so a mistyped class name on a
      * plain entity still writes nowhere instead of adding a junk component.
      *
+     * A property marked #[EntityRef] takes the target's name or id (a list or
+     * map of them for an array property); the target gets an id of its own.
+     *
      * @param  list<array{entity: string, component: string, properties: array<string, mixed>, create?: bool}>  $edits
+     *
+     * @throws \RuntimeException when a reference names no entity
      */
     public function applyPropertyEdits(array $edits): void
     {
@@ -558,7 +638,13 @@ class SceneDocument
             return;
         }
 
+        // Resolved first: a reference to nothing must leave no undo step behind.
+        [$edits, $pins] = $this->resolveReferences($edits);
+
         $this->pushUndo();
+        foreach ($pins as $name => $id) {
+            $this->pinId((string) $name, $id);
+        }
         foreach ($edits as $edit) {
             if (($edit['create'] ?? false) === true) {
                 $this->ensureComponent($edit['entity'], $edit['component']);
@@ -566,6 +652,90 @@ class SceneDocument
             $this->writeProperties($edit['entity'], $edit['component'], $edit['properties']);
         }
         $this->dirty = true;
+    }
+
+    /**
+     * Turn the entity names in reference properties into ids.
+     *
+     * @param  list<array{entity: string, component: string, properties: array<string, mixed>, create?: bool}>  $edits
+     * @return array{list<array{entity: string, component: string, properties: array<string, mixed>, create?: bool}>, array<string, int>}
+     *                                                                                                                                    the edits and the ids to give to entities, by name
+     */
+    private function resolveReferences(array $edits): array
+    {
+        $pins = [];
+        $ids = null;
+        $next = 0;
+
+        foreach ($edits as $i => $edit) {
+            $fields = EntityLinks::fields($edit['component']);
+            foreach (array_intersect_key($edit['properties'], $fields) as $property => $value) {
+                if ($ids === null) {
+                    $ids = EntityLinks::idsByName($this->getEntities());
+                    $next = EntityLinks::highestId($this->getEntities());
+                }
+                $current = $this->componentValue($edit['entity'], $edit['component'], $property);
+                $current = is_array($current) ? $current : [$current];
+
+                $resolve = function (mixed $target) use (&$ids, &$next, &$pins, $current, $property): mixed {
+                    if ($target === null || $target === 0 || $target === '') {
+                        return $target === '' ? null : $target;
+                    }
+                    if (is_int($target)) {
+                        $name = array_search($target, $ids, true);
+                        if ($name === false) {
+                            // What was there already may stay, dangling or not.
+                            return in_array($target, $current, true)
+                                ? $target
+                                : throw new \RuntimeException("{$property}: no entity has the id {$target}");
+                        }
+                    } elseif (is_string($target) && $this->getEntity($target) !== null) {
+                        $name = $target;
+                        // An id two entities claim names neither of them.
+                        if (! isset($ids[$name]) || count(array_keys($ids, $ids[$name], true)) > 1) {
+                            $ids[$name] = ++$next;
+                        }
+                    } else {
+                        throw new \RuntimeException("{$property}: entity not found: ".json_encode($target));
+                    }
+
+                    return $pins[$name] = $ids[$name];
+                };
+
+                if (is_array($value)) {
+                    $value = array_map($resolve, $value);
+                } else {
+                    $value = $resolve($value);
+                    if ($value === null && ! $fields[$property]['nullable']) {
+                        $value = 0;
+                    }
+                }
+                $edits[$i]['properties'][$property] = $value;
+            }
+        }
+
+        return [$edits, $pins];
+    }
+
+    private function componentValue(string $entityName, string $componentClass, string $property): mixed
+    {
+        $components = $this->getEntity($entityName)['components'] ?? null;
+        foreach (is_array($components) ? $components : [] as $component) {
+            if (is_array($component) && ($component['_class'] ?? '') === $componentClass) {
+                return $component[$property] ?? null;
+            }
+        }
+
+        return null;
+    }
+
+    /** State an entity's id in the document, without an undo step of its own. */
+    public function pinId(string $entityName, int $id): void
+    {
+        $this->modifyEntity($entityName, function (array &$entity) use ($id) {
+            unset($entity['id']);
+            $entity = ['id' => $id] + $entity;
+        });
     }
 
     /**

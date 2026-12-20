@@ -498,7 +498,14 @@ export function createSprite(
 export function savePrefab(
     entityName: string,
     prefabName: string | null = null,
-): Promise<{ saved: boolean; name: string; path: string; relativePath: string }> {
+): Promise<{
+    saved: boolean;
+    name: string;
+    path: string;
+    relativePath: string;
+    /** References that left the subtree and are empty in the prefab. */
+    unresolvedReferences?: { entity: string; component: string; property: string; target: string | null }[];
+}> {
     return cmd('save_prefab', { entityName, prefabName });
 }
 

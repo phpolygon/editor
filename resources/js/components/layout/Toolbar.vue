@@ -125,6 +125,12 @@ async function saveAsPrefab() {
     try {
         const result = await sceneStore.savePrefab(selected, name || null);
         addToast(`Saved prefab: ${result.name}`, 'success');
+        const left = result.unresolvedReferences ?? [];
+        if (left.length > 0) {
+            const list = left.slice(0, 3).map((r) => `${r.entity}.${r.property}${r.target ? ` → ${r.target}` : ''}`);
+            const more = left.length > 3 ? ` and ${left.length - 3} more` : '';
+            addToast(`References leaving the prefab were left empty: ${list.join(', ')}${more}`, 'error', 8000);
+        }
     } catch (e: any) {
         addToast(e?.message ?? 'Failed to save prefab', 'error');
     }

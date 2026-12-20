@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace PHPolygon\Editor\Command;
 
+use PHPolygon\Component\Transform2D;
+use PHPolygon\Component\Transform3D;
 use PHPolygon\Editor\Command\Meta\Arg;
 use PHPolygon\Editor\Command\Meta\CommandInfo;
 use PHPolygon\Editor\EditorContext;
+use PHPolygon\Editor\Scene\EntityLinks;
 use RuntimeException;
 
 #[CommandInfo('prefab', 'Save an entity subtree as a JSON prefab.')]
@@ -54,9 +57,10 @@ class SavePrefabCommand implements CommandInterface
         $filePath = $prefabsDir.DIRECTORY_SEPARATOR.$sanitized.'.prefab.json';
         $relativePath = self::PREFABS_SUBDIR.'/'.$sanitized.'.prefab.json';
 
+        [$root, $unresolved] = $this->selfContained($this->stripTransientFields($entity), $doc->getEntities());
         $payload = [
             'name' => $sanitized,
-            'root' => $this->stripTransientFields($entity),
+            'root' => $root,
         ];
 
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
@@ -72,7 +76,75 @@ class SavePrefabCommand implements CommandInterface
             'name' => $sanitized,
             'path' => $filePath,
             'relativePath' => $relativePath,
+            'unresolvedReferences' => $unresolved,
         ];
+    }
+
+    /**
+     * A prefab can only refer to its own entities, like the engine's
+     * PrefabExporter: references leaving the subtree are cleared and reported,
+     * and only referenced entities keep an `id`.
+     *
+     * @param  array<string, mixed>  $root
+     * @param  list<array<string, mixed>>  $document
+     * @return array{array<string, mixed>, list<array{entity: string, component: string, property: string, target: ?string}>}
+     */
+    private function selfContained(array $root, array $document): array
+    {
+        // The hierarchy is the nesting; its ids are not references to keep.
+        $strip = function (array $node) use (&$strip): array {
+            foreach (is_array($node['components'] ?? null) ? $node['components'] : [] as $i => $component) {
+                if (in_array($component['_class'] ?? null, [Transform2D::class, Transform3D::class], true)) {
+                    unset($node['components'][$i]['parentEntityId'], $node['components'][$i]['childEntityIds']);
+                }
+            }
+            if (is_array($node['children'] ?? null)) {
+                $node['children'] = array_map($strip, $node['children']);
+            }
+
+            return $node;
+        };
+        $root = $strip($root);
+
+        $ids = EntityLinks::idsByName($document);
+        $inside = [];
+        foreach (EntityLinks::flatten([$root]) as $node) {
+            $name = is_string($node['name'] ?? null) ? $node['name'] : '';
+            if (isset($ids[$name])) {
+                $inside[$ids[$name]] = true;
+            }
+        }
+        $names = array_flip($ids);
+
+        $unresolved = [];
+        $root = EntityLinks::mapEntities(
+            [$root],
+            static function (int $id, string $entity, string $component, string $property) use ($inside, $names, &$unresolved): ?int {
+                if (isset($inside[$id])) {
+                    return $id;
+                }
+                $target = isset($names[$id]) ? (string) $names[$id] : null;
+                $unresolved[] = compact('entity', 'component', 'property', 'target');
+
+                return null;
+            },
+        )[0];
+
+        $referenced = EntityLinks::referenced([$root]);
+        $keep = function (array $node) use (&$keep, $ids, $referenced): array {
+            $id = $ids[is_string($node['name'] ?? null) ? $node['name'] : ''] ?? null;
+            unset($node['id']);
+            if ($id !== null && isset($referenced[$id])) {
+                $node = ['id' => $id] + $node;
+            }
+            if (is_array($node['children'] ?? null)) {
+                $node['children'] = array_map($keep, $node['children']);
+            }
+
+            return $node;
+        };
+
+        return [$keep($root), $unresolved];
     }
 
     private function sanitizeFilename(string $name): string

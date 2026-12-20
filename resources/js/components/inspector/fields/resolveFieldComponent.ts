@@ -13,6 +13,7 @@ import AssetField from './AssetField.vue';
 import MaterialAssetField from './MaterialAssetField.vue';
 import NodeGraphField from './NodeGraphField.vue';
 import QuaternionField from './QuaternionField.vue';
+import EntityRefField from './EntityRefField.vue';
 
 /**
  * Resolve the leaf field editor for a property schema (editor hint first, then
@@ -21,6 +22,10 @@ import QuaternionField from './QuaternionField.vue';
  * routing lives in FieldResolver to avoid a circular import.
  */
 export function resolveFieldComponent(schema: PropertySchemaDTO): Component {
+    // Whatever its type, a reference is picked, never typed.
+    if (schema.entityRef) {
+        return EntityRefField;
+    }
     // Sub-typed asset hints (e.g. 'asset:material') get a dedicated picker; a
     // bare 'asset' or unhandled 'asset:*' uses the generic file browser.
     // 'asset:mesh' is a registry id, not a file, so it stays a plain field.
